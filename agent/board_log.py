@@ -143,7 +143,15 @@ def last_response(transcript: Path) -> str:
         if d.get("type") == "user" and (isinstance(content, str) or (isinstance(content, list) and any(c.get("type") == "text" for c in content))):
             break  # 이 답변을 부른 프롬프트
         if d.get("type") == "assistant" and isinstance(content, list):
-            texts += [c.get("text", "") for c in reversed(content) if c.get("type") == "text"]
+            for c in reversed(content):
+                if c.get("type") == "text":
+                    texts.append(c.get("text", ""))
+                # 데스크톱 앱은 답을 마무리 상자(wrap_up)의 요약·질문으로만 끝내기도 한다
+                elif c.get("type") == "tool_use" and str(c.get("name", "")).endswith("wrap_up"):
+                    inp = c.get("input") or {}
+                    box = " ".join(x for x in (inp.get("recap"), inp.get("ask")) if x)
+                    if box:
+                        texts.append("[요약] " + box)
     return "\n\n".join(t.strip() for t in reversed(texts) if t.strip())
 
 
