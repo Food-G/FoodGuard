@@ -9,6 +9,7 @@ Claude Code 훅(.claude/settings.json)이 부른다. 이 PC 에서 `on` 을 한 
     python agent/board_log.py stop            Stop 훅 (stdin: 훅 JSON)
     python agent/board_log.py pending         아직 안 올린 대화 (JSON). 올리기는 /board-log 스킬이 한다
     python agent/board_log.py mark <id>...    올린 대화 표시
+    python agent/board_log.py day [YYYY-MM-DD] 그날 대화 전부 (회고 재료, /retro 스킬이 쓴다)
 
 기록 위치: .claude/board-log/ (git 에 올리지 않음). 비밀값처럼 보이는 문자열은 가려서 저장한다.
 훅에서 무슨 일이 나도 Claude Code 작업을 막지 않도록 오류는 삼키고 0 으로 끝낸다.
@@ -191,6 +192,18 @@ def pending() -> None:
     print(json.dumps(out, ensure_ascii=False, indent=1))
 
 
+def day(date: str) -> None:
+    """회고 재료: 그날(UTC 아님, 이 PC 시간대 기준) 대화 전부 — 올린 것도 포함, 답변 원문까지."""
+    out = []
+    for t in load_turns():
+        local = datetime.strptime(t["at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc).astimezone()
+        if local.strftime("%Y-%m-%d") == date:
+            t.pop("head", None)
+            t.pop("status", None)
+            out.append(t)
+    print(json.dumps(out, ensure_ascii=False, indent=1))
+
+
 def main() -> None:
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     args = sys.argv[2:]
@@ -217,6 +230,8 @@ def main() -> None:
         on_stop()
     elif cmd == "pending":
         pending()
+    elif cmd == "day":
+        day(args[0] if args else datetime.now().strftime("%Y-%m-%d"))
     elif cmd == "mark":
         state = load_state()
         state["uploaded"] = sorted(set(state.get("uploaded", [])) | set(args))
