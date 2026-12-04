@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import {
   Typography, Box, Paper, Grid, Stack, useTheme,
-  TextField, InputAdornment, Popover,
-  CircularProgress, Alert, Chip, Divider, Button, Tab, Tabs,
+  TextField, InputAdornment,
+  CircularProgress, Alert, Chip, Button, Tab, Tabs, Tooltip,
 } from '@mui/material';
 import { storeService } from '../../services/storeService';
 import { orderService } from '../../services/orderService';
+import { agentService } from '../../services/agentService';
 import IconifyIcon from '../../components/base/IconifyIcon';
+import RegionPicker from '../../components/RegionPicker';
+import RegionCards from '../../components/RegionCards';
+import { EMPTY_REGION, Region, inRegion, regionOf } from '../../utils/regions';
 
 declare global {
   interface Window {
@@ -31,245 +34,20 @@ const normalizeRegion = (sido: string) => SIDO_MAP[sido] ?? sido;
 
 const POSTCODE_SCRIPT_URL = 'https://t1.daumcdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js';
 
-const KOREA_REGIONS: Record<string, Record<string, string[]>> = {
-  서울: { 강남구: [], 강동구: [], 강북구: [], 강서구: [], 관악구: [], 광진구: [], 구로구: [], 금천구: [], 노원구: [], 도봉구: [], 동대문구: [], 동작구: [], 마포구: [], 서대문구: [], 서초구: [], 성동구: [], 성북구: [], 송파구: [], 양천구: [], 영등포구: [], 용산구: [], 은평구: [], 종로구: [], 중구: [], 중랑구: [] },
-  부산: { 강서구: [], 금정구: [], 기장군: [], 남구: [], 동구: [], 동래구: [], 부산진구: [], 북구: [], 사상구: [], 사하구: [], 서구: [], 수영구: [], 연제구: [], 영도구: [], 중구: [], 해운대구: [] },
-  대구: { 남구: [], 달서구: [], 달성군: [], 동구: [], 북구: [], 서구: [], 수성구: [], 중구: [] },
-  인천: { 강화군: [], 계양구: [], 남동구: [], 동구: [], 미추홀구: [], 부평구: [], 서구: [], 연수구: [], 옹진군: [], 중구: [] },
-  광주: { 광산구: [], 남구: [], 동구: [], 북구: [], 서구: [] },
-  대전: { 대덕구: [], 동구: [], 서구: [], 유성구: [], 중구: [] },
-  울산: { 남구: [], 동구: [], 북구: [], 울주군: [], 중구: [] },
-  세종: { 세종시: [] },
-  경기: {
-    수원시: ['장안구', '권선구', '팔달구', '영통구'],
-    성남시: ['수정구', '중원구', '분당구'],
-    안양시: ['만안구', '동안구'],
-    안산시: ['상록구', '단원구'],
-    고양시: ['덕양구', '일산동구', '일산서구'],
-    용인시: ['처인구', '기흥구', '수지구'],
-    의정부시: [], 부천시: [], 광명시: [], 평택시: [], 동두천시: [],
-    과천시: [], 구리시: [], 남양주시: [], 오산시: [], 시흥시: [],
-    군포시: [], 의왕시: [], 하남시: [], 파주시: [], 이천시: [],
-    안성시: [], 김포시: [], 화성시: [], 광주시: [], 양주시: [],
-    포천시: [], 여주시: [], 연천군: [], 가평군: [], 양평군: [],
-  },
-  강원: {
-    춘천시: [], 원주시: [], 강릉시: [], 동해시: [], 태백시: [],
-    속초시: [], 삼척시: [], 홍천군: [], 횡성군: [], 영월군: [],
-    평창군: [], 정선군: [], 철원군: [], 화천군: [], 양구군: [],
-    인제군: [], 고성군: [], 양양군: [],
-  },
-  충북: {
-    청주시: ['상당구', '서원구', '흥덕구', '청원구'],
-    충주시: [], 제천시: [], 보은군: [], 옥천군: [], 영동군: [],
-    증평군: [], 진천군: [], 괴산군: [], 음성군: [], 단양군: [],
-  },
-  충남: {
-    천안시: ['동남구', '서북구'],
-    공주시: [], 보령시: [], 아산시: [], 서산시: [], 논산시: [],
-    계룡시: [], 당진시: [], 금산군: [], 부여군: [], 서천군: [],
-    청양군: [], 홍성군: [], 예산군: [], 태안군: [],
-  },
-  전북: {
-    전주시: ['완산구', '덕진구'],
-    군산시: [], 익산시: [], 정읍시: [], 남원시: [], 김제시: [],
-    완주군: [], 진안군: [], 무주군: [], 장수군: [], 임실군: [],
-    순창군: [], 고창군: [], 부안군: [],
-  },
-  전남: {
-    목포시: [], 여수시: [], 순천시: [], 나주시: [], 광양시: [],
-    담양군: [], 곡성군: [], 구례군: [], 고흥군: [], 보성군: [],
-    화순군: [], 장흥군: [], 강진군: [], 해남군: [], 영암군: [],
-    무안군: [], 함평군: [], 영광군: [], 장성군: [], 완도군: [],
-    진도군: [], 신안군: [],
-  },
-  경북: {
-    포항시: ['남구', '북구'],
-    경주시: [], 김천시: [], 안동시: [], 구미시: [], 영주시: [],
-    영천시: [], 상주시: [], 문경시: [], 경산시: [], 의성군: [],
-    청송군: [], 영양군: [], 영덕군: [], 청도군: [], 고령군: [],
-    성주군: [], 칠곡군: [], 예천군: [], 봉화군: [], 울진군: [], 울릉군: [],
-  },
-  경남: {
-    창원시: ['의창구', '성산구', '마산합포구', '마산회원구', '진해구'],
-    진주시: [], 통영시: [], 사천시: [], 김해시: [], 밀양시: [],
-    거제시: [], 양산시: [], 의령군: [], 함안군: [], 창녕군: [],
-    고성군: [], 남해군: [], 하동군: [], 산청군: [], 함양군: [],
-    거창군: [], 합천군: [],
-  },
-  제주: { 제주시: [], 서귀포시: [] },
-};
-
-type RegionFilter = { sido: string; sigun: string; sgg: string };
-
-const CascadingRegionFilter = ({
-  value,
-  onChange,
-}: {
-  value: RegionFilter;
-  onChange: (v: RegionFilter) => void;
-}) => {
-  const theme = useTheme();
-  const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
-  const [hoveredSido, setHoveredSido] = useState<string | null>(null);
-  const [hoveredSigun, setHoveredSigun] = useState<string | null>(null);
-
-  const open = Boolean(anchorEl);
-
-  const handleOpen = (e: React.MouseEvent<HTMLElement>) => {
-    setAnchorEl(e.currentTarget);
-    setHoveredSido(value.sido || null);
-    setHoveredSigun(value.sigun || null);
-  };
-
-  const handleClose = () => setAnchorEl(null);
-
-  const label = value.sgg
-    ? `${value.sido} ${value.sigun} ${value.sgg}`
-    : value.sigun
-    ? `${value.sido} ${value.sigun}`
-    : value.sido || '전체 지역';
-
-  const sigunList = hoveredSido ? Object.keys(KOREA_REGIONS[hoveredSido] ?? {}) : [];
-  const sggList = hoveredSido && hoveredSigun ? KOREA_REGIONS[hoveredSido]?.[hoveredSigun] ?? [] : [];
-
-  const colStyle = {
-    py: 0.5,
-    maxHeight: 380,
-    overflowY: 'auto' as const,
-  };
-
-  const itemBase = {
-    px: 1.5,
-    py: 0.6,
-    cursor: 'pointer',
-    fontSize: 13,
-    borderRadius: 1,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 0.5,
-    userSelect: 'none' as const,
-    whiteSpace: 'nowrap' as const,
-    transition: 'background 0.1s',
-  };
-
-  const isActivePath = (sido: string, sigun = '', sgg = '') => {
-    if (sgg) return value.sido === sido && value.sigun === sigun && value.sgg === sgg;
-    if (sigun) return value.sido === sido && value.sigun === sigun;
-    return value.sido === sido;
-  };
-
-  const itemSx = (active: boolean, hovered: boolean) => ({
-    ...itemBase,
-    color: active ? 'primary.main' : 'text.primary',
-    fontWeight: active ? 700 : 400,
-    bgcolor: hovered
-      ? `${theme.palette.primary.main}18`
-      : active
-      ? `${theme.palette.primary.main}10`
-      : 'transparent',
-    '&:hover': { bgcolor: `${theme.palette.primary.main}18`, color: 'primary.main' },
-  });
-
-  return (
-    <>
-      <Button
-        variant={value.sido ? 'contained' : 'outlined'}
-        size="small"
-        onClick={handleOpen}
-        endIcon={<IconifyIcon icon={open ? 'mingcute:up-line' : 'mingcute:down-line'} width={13} />}
-        sx={{ minWidth: 130, justifyContent: 'space-between', fontSize: 13 }}
-      >
-        {label}
-      </Button>
-
-      <Popover
-        open={open}
-        anchorEl={anchorEl}
-        onClose={handleClose}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
-        transformOrigin={{ vertical: 'top', horizontal: 'left' }}
-        PaperProps={{
-          sx: {
-            mt: 0.5,
-            borderRadius: 2,
-            border: `1px solid ${theme.palette.divider}`,
-            boxShadow: theme.shadows[4],
-          },
-        }}
-      >
-        <Stack direction="row">
-          {/* 시도 */}
-          <Box sx={{ ...colStyle, width: 110, borderRight: `1px solid ${theme.palette.divider}` }}>
-            <Box
-              onClick={() => { onChange({ sido: '', sigun: '', sgg: '' }); handleClose(); }}
-              onMouseEnter={() => { setHoveredSido(null); setHoveredSigun(null); }}
-              sx={{ ...itemBase, color: !value.sido ? 'primary.main' : 'text.secondary', fontWeight: !value.sido ? 700 : 400, '&:hover': { bgcolor: 'action.hover', color: 'primary.main' } }}
-            >
-              전체 지역
-            </Box>
-            {Object.keys(KOREA_REGIONS).map((sido) => (
-              <Box
-                key={sido}
-                onMouseEnter={() => { setHoveredSido(sido); setHoveredSigun(null); }}
-                onClick={() => { onChange({ sido, sigun: '', sgg: '' }); handleClose(); }}
-                sx={itemSx(isActivePath(sido) && !value.sigun, hoveredSido === sido)}
-              >
-                {sido}
-                <IconifyIcon icon="mingcute:right-line" width={11} />
-              </Box>
-            ))}
-          </Box>
-
-          {/* 시군구 */}
-          {hoveredSido && sigunList.length > 0 && (
-            <Box sx={{ ...colStyle, width: 120, borderRight: sggList.length > 0 ? `1px solid ${theme.palette.divider}` : 'none' }}>
-              {sigunList.map((sigun) => {
-                const hasSgg = (KOREA_REGIONS[hoveredSido!]?.[sigun] ?? []).length > 0;
-                return (
-                  <Box
-                    key={sigun}
-                    onMouseEnter={() => setHoveredSigun(sigun)}
-                    onClick={() => { onChange({ sido: hoveredSido!, sigun, sgg: '' }); handleClose(); }}
-                    sx={itemSx(isActivePath(hoveredSido!, sigun) && !value.sgg, hoveredSigun === sigun)}
-                  >
-                    {sigun}
-                    {hasSgg && <IconifyIcon icon="mingcute:right-line" width={11} />}
-                  </Box>
-                );
-              })}
-            </Box>
-          )}
-
-          {/* 구/군 */}
-          {hoveredSido && hoveredSigun && sggList.length > 0 && (
-            <Box sx={{ ...colStyle, width: 120 }}>
-              {sggList.map((sgg) => (
-                <Box
-                  key={sgg}
-                  onClick={() => { onChange({ sido: hoveredSido!, sigun: hoveredSigun!, sgg }); handleClose(); }}
-                  sx={itemSx(isActivePath(hoveredSido!, hoveredSigun!, sgg), false)}
-                >
-                  {sgg}
-                </Box>
-              ))}
-            </Box>
-          )}
-        </Stack>
-      </Popover>
-    </>
-  );
+// AI 발주 심사 결과 표시 (위험 점수 + 권고)
+const REVIEW: Record<string, { label: string; color: string; bg: string }> = {
+  reject: { label: '거절 검토', color: '#E5484D', bg: '#FDECEC' },
+  review: { label: '확인 필요', color: '#D97706', bg: '#FFF4E5' },
+  approve: { label: '이상 없음', color: '#1D9E75', bg: '#E7F6F0' },
 };
 
 const StoreManagement = () => {
   const theme = useTheme();
-  const navigate = useNavigate();
   const [stores, setStores] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
-  const [regionFilter, setRegionFilter] = useState<RegionFilter>({ sido: '', sigun: '', sgg: '' });
+  const [regionFilter, setRegionFilter] = useState<Region>(EMPTY_REGION);
   const [selectedStore, setSelectedStore] = useState<any>(null);
   const [editMode, setEditMode] = useState(false);
   const [editForm, setEditForm] = useState({
@@ -279,9 +57,9 @@ const StoreManagement = () => {
   const [success, setSuccess] = useState('');
   const [detailTab, setDetailTab] = useState(0);
   const [pendingOrders, setPendingOrders] = useState<any[]>([]);
+  const [flags, setFlags] = useState<Record<number, any>>({});
   const [ordersLoading, setOrdersLoading] = useState(false);
   const [pendingStoreIds, setPendingStoreIds] = useState<Set<number>>(new Set());
-  const [showPendingOnly, setShowPendingOnly] = useState(false);
   const scriptLoaded = useRef(false);
 
   const loadPostcodeScript = () => {
@@ -320,6 +98,12 @@ const StoreManagement = () => {
     setDetailTab(0);
     if (!selectedStore?.id) return;
     setOrdersLoading(true);
+    // AI 발주 심사 점수 (못 불러와도 승인은 그대로 할 수 있다). 최신순이라 같은 발주는 가장 최근 심사를 쓴다
+    agentService.getOrderFlags().then((rows) => {
+      const next: Record<number, any> = {};
+      rows.forEach((p) => { if (next[p.payload.orderId] === undefined) next[p.payload.orderId] = { ...p.payload, rationale: p.rationale }; });
+      setFlags(next);
+    }).catch(() => {});
     orderService.getByStore(selectedStore.id)
       .then((orders: any[]) =>
         setPendingOrders((orders ?? []).filter((o: any) => o.status === 'REQUESTED'))
@@ -328,15 +112,23 @@ const StoreManagement = () => {
       .finally(() => setOrdersLoading(false));
   }, [selectedStore?.id]);
 
-  const filtered = stores.filter((s: any) => {
-    const matchSearch = s.storeName?.toLowerCase().includes(search.toLowerCase());
-    const matchRegion = !regionFilter.sido
-      || (s.region === regionFilter.sido
-        && (!regionFilter.sigun || s.address?.includes(regionFilter.sigun))
-        && (!regionFilter.sgg || s.address?.includes(regionFilter.sgg)));
-    const matchPending = !showPendingOnly || pendingStoreIds.has(s.id);
-    return matchSearch && matchRegion && matchPending;
-  });
+  // 매장마다 시·도·시군구를 한 번 정해 둔다 (지역 표기가 제각각이라)
+  const located = stores.map((s: any) => ({ store: s, region: regionOf(s.region, s.address) }));
+  // 목록에는 발주 승인을 기다리는 가맹점만 보인다
+  const pendingLocated = located.filter((x) => pendingStoreIds.has(x.store.id));
+  const countIn = (r: Region) => pendingLocated.filter((x) => inRegion(x.region, r)).length;
+  const filtered = pendingLocated.filter(({ store: s, region }) =>
+    s.storeName?.toLowerCase().includes(search.toLowerCase()) && inRegion(region, regionFilter)).map((x) => x.store);
+  // 시·도별 요약 카드 (가맹점이 있는 곳만, 많은 순)
+  // 시·도별 요약 카드: 발주 대기 가맹점 수 (전체 가맹점 수는 아래 줄에)
+  const regionCards = Object.values(located.reduce<Record<string, { sido: string; total: number; pending: number }>>((acc, x) => {
+    const k = x.region.sido;
+    acc[k] ??= { sido: k, total: 0, pending: 0 };
+    acc[k].total += 1;
+    if (pendingStoreIds.has(x.store.id)) acc[k].pending += 1;
+    return acc;
+  }, {})).filter((c) => c.pending > 0).sort((a, b) => b.pending - a.pending)
+    .map((c) => ({ sido: c.sido, value: c.pending, sub: `전체 ${c.total}곳 중`, alert: true }));
 
   const openPostcode = () => {
     if (!window.daum?.Postcode) {
@@ -412,6 +204,13 @@ const StoreManagement = () => {
       {error && <Alert severity="error" onClose={() => setError('')}>{error}</Alert>}
       {success && <Alert severity="success" onClose={() => setSuccess('')}>{success}</Alert>}
 
+      {/* 지역별 요약: 누르면 그 시·도만 */}
+      {!loading && (
+        <RegionCards items={regionCards} unit="곳" selected={regionFilter.sigun ? '' : regionFilter.sido}
+          onSelect={(sido) => setRegionFilter({ sido, sigun: '', sgg: '' })}
+          total={{ value: pendingLocated.length, sub: `전체 ${stores.length}곳 중 발주 대기` }} />
+      )}
+
       {/* 검색 + 필터 바 */}
       <Stack direction="row" gap={2} alignItems="center" flexWrap="wrap">
         <TextField
@@ -428,22 +227,9 @@ const StoreManagement = () => {
             ),
           }}
         />
-        <CascadingRegionFilter value={regionFilter} onChange={setRegionFilter} />
+        <RegionPicker value={regionFilter} onChange={setRegionFilter} count={countIn} />
         <Chip
-          icon={<IconifyIcon icon="mingcute:alert-fill" width={14} />}
-          label={
-            showPendingOnly
-              ? `발주 대기 ${pendingStoreIds.size}곳`
-              : `발주 대기 ${pendingStoreIds.size}곳`
-          }
-          color="warning"
-          variant={showPendingOnly ? 'filled' : 'outlined'}
-          clickable
-          onClick={() => setShowPendingOnly(v => !v)}
-          sx={{ fontWeight: 700, fontSize: 12 }}
-        />
-        <Chip
-          label={loading ? '로딩 중...' : `총 ${filtered.length}개 가맹점`}
+          label={loading ? '로딩 중...' : `발주 대기 ${filtered.length}곳`}
           color="primary" variant="outlined" size="small"
         />
       </Stack>
@@ -456,7 +242,8 @@ const StoreManagement = () => {
             height: 600, overflow: 'hidden', display: 'flex', flexDirection: 'column',
           }}>
             <Box sx={{ px: 2.5, py: 2, borderBottom: `1px solid ${theme.palette.divider}` }}>
-              <Typography variant="subtitle1" fontWeight={700} color="text.primary">가맹점 목록</Typography>
+              <Typography variant="subtitle1" fontWeight={700} color="text.primary">발주 대기 가맹점</Typography>
+              <Typography variant="caption" color="text.secondary">승인할 발주가 있는 가맹점만 보여요</Typography>
             </Box>
 
             {loading ? (
@@ -466,7 +253,7 @@ const StoreManagement = () => {
             ) : filtered.length === 0 ? (
               <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', gap: 1 }}>
                 <IconifyIcon icon="mingcute:search-2-line" width={32} color={theme.palette.text.disabled} />
-                <Typography color="text.secondary" fontSize={14}>검색 결과가 없습니다.</Typography>
+                <Typography color="text.secondary" fontSize={14}>{pendingStoreIds.size === 0 ? '발주 승인을 기다리는 가맹점이 없어요.' : '조건에 맞는 가맹점이 없어요.'}</Typography>
               </Box>
             ) : (
               <Box sx={{ flex: 1, overflowY: 'auto' }}>
@@ -522,7 +309,7 @@ const StoreManagement = () => {
                           </Stack>
                           <Stack direction="row" gap={0.5} mt={0.5} alignItems="center">
                             <IconifyIcon icon="mingcute:location-line" width={12} color={theme.palette.text.disabled} />
-                            <Typography variant="caption" color="text.secondary">{store.region ?? '-'}</Typography>
+                            <Typography variant="caption" color="text.secondary">{(() => { const r = regionOf(store.region, store.address); return [r.sido, r.sigun].filter(Boolean).join(' ') || store.region || '-'; })()}</Typography>
                             <Typography variant="caption" color="text.disabled" mx={0.25}>·</Typography>
                             <Typography variant="caption" color="text.secondary" noWrap sx={{ maxWidth: 140 }}>
                               {store.user?.email ?? '-'}
@@ -649,15 +436,6 @@ const StoreManagement = () => {
                             </Grid>
                           ))}
                         </Grid>
-                        <Divider sx={{ my: 2.5 }} />
-                        <Button
-                          variant="contained" fullWidth size="large"
-                          startIcon={<IconifyIcon icon="mingcute:chart-bar-fill" width={20} />}
-                          sx={{ borderRadius: '10px', py: 1.5 }}
-                          onClick={() => navigate(`/admin/stats?storeId=${selectedStore.id}&storeName=${encodeURIComponent(selectedStore.storeName)}`)}
-                        >
-                          매출 통계 보기
-                        </Button>
                       </>
                     )}
                   </>
@@ -676,7 +454,8 @@ const StoreManagement = () => {
                       </Stack>
                     ) : (
                       <Stack gap={1.5}>
-                        {pendingOrders.map((order: any) => (
+                        {/* 위험 점수 높은 발주부터 */}
+                        {[...pendingOrders].sort((a, b) => (flags[b.id]?.score ?? -1) - (flags[a.id]?.score ?? -1)).map((order: any) => (
                           <Paper key={order.id} variant="outlined" sx={{ p: 2, borderRadius: 2 }}>
                             <Stack direction="row" justifyContent="space-between" alignItems="center">
                               <Box>
@@ -686,6 +465,25 @@ const StoreManagement = () => {
                                 <Typography variant="caption" color="text.secondary">
                                   {order.orderedQty ?? order.quantity} {order.ingredient?.unit ?? ''} · {order.orderedAt ? new Date(order.orderedAt).toLocaleDateString() : '-'}
                                 </Typography>
+                                {(() => {
+                                  const f = flags[order.id];
+                                  if (!f) return null;
+                                  const rv = REVIEW[f.recommendation] ?? { label: '', color: '#6B7684', bg: '#F2F4F6' };
+                                  return (
+                                    <Tooltip arrow title={
+                                      <Box sx={{ whiteSpace: 'pre-wrap' }}>
+                                        {f.rationale}
+                                        {(f.flags ?? []).map((x: any) => `\n• ${x.detail} (+${x.points})`).join('')}
+                                        {'\n규칙 기반 점수이며 확률이 아닙니다. 판단은 관리자가 합니다.'}
+                                      </Box>
+                                    }>
+                                      <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, mt: 0.5, px: 0.9, py: 0.2, borderRadius: '6px', cursor: 'help',
+                                        fontSize: 11.5, fontWeight: 800, color: rv.color, bgcolor: rv.bg }}>
+                                        <IconifyIcon icon="mingcute:sparkles-line" width={12} />AI {f.score}점 · {rv.label}
+                                      </Box>
+                                    </Tooltip>
+                                  );
+                                })()}
                               </Box>
                               <Stack direction="row" gap={1}>
                                 <Button size="small" variant="contained" color="primary"

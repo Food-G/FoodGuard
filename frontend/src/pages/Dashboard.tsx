@@ -65,7 +65,7 @@ const OWNER_HELPERS: Helper[] = [
   { cat: 'AI 에이전트', icon: 'mingcute:robot-line', color: '#5468C4', q: 'AI가 무엇을 했는지 궁금해요!', links: [L('AI 에이전트 센터', '/agents'), L('AI 승인함', '/agent-inbox')] },
 ];
 const HQ_HELPERS: Helper[] = [
-  { cat: '가맹점', icon: 'mingcute:grid-fill', color: '#1D9E75', q: '매장들을 한눈에 보고 싶어요!', links: [L('가맹점 네트워크', '/admin/stores'), L('환경 통계 분석', '/admin/stats')] },
+  { cat: '가맹점', icon: 'mingcute:grid-fill', color: '#1D9E75', q: '매장들을 한눈에 보고 싶어요!', links: [L('가맹점 네트워크', '/admin/stores')] },
   { cat: '발주', icon: 'mingcute:refresh-2-line', color: '#2F7DD1', q: '들어온 발주를 처리하고 싶어요!', links: [L('발주 관리', '/admin/orders'), L('AI 승인함', '/agent-inbox')] },
   { cat: 'AI 에이전트', icon: 'mingcute:robot-line', color: '#6A4BD1', q: '에이전트 실행 현황이 궁금해요!', links: [L('AI 에이전트 센터', '/agents'), L('AI 승인함', '/agent-inbox')] },
 ];
@@ -492,7 +492,7 @@ const Dashboard = ({ user }: any) => {
             { title: 'AI 에이전트 9종', desc: '발주·폐기·기부·입고를 에이전트가 먼저 살펴봐요.', icon: 'mingcute:robot-line', color: '#5468C4', bg: '#EEF1FB', to: '/agents', cta: '센터 보기' },
             { title: `승인 대기 제안 ${pending.length}건`, desc: '에이전트 제안은 사람이 승인해야 실행돼요.', icon: 'mingcute:inbox-line', color: '#E0803D', bg: '#FDF3EA', to: '/agent-inbox', cta: '확인하기' },
             ...(isHq ? [
-              { title: '환경 통계 분석', desc: '가맹점 전체의 폐기·기부 지표를 확인해요.', icon: 'mingcute:chart-bar-fill', color: '#1D9E75', bg: '#E9F6F1', to: '/admin/stats', cta: '통계 보기' },
+              { title: '가맹점 네트워크', desc: '지역별 가맹점과 발주 대기를 한눈에 봐요.', icon: 'mingcute:grid-fill', color: '#1D9E75', bg: '#E9F6F1', to: '/admin/stores', cta: '바로가기' },
               { title: '발주 관리', desc: '가맹점에서 올라온 발주를 심사해요.', icon: 'mingcute:refresh-2-line', color: '#2F7DD1', bg: '#EAF2FB', to: '/admin/orders', cta: '바로가기' },
             ] : [
               { title: '폐기 예측 & 기부', desc: '버려질 식자재를 미리 찾아 이웃과 나눠요.', icon: 'mingcute:heart-line', color: '#D0457F', bg: '#FCEEF4', to: '/waste-prediction', cta: '바로가기' },

@@ -1,118 +1,46 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import {
-  Typography, Paper, Button, CircularProgress, Chip,
-  Stack, useTheme, Box, Tab, Tabs, Tooltip,
+  Typography, Button, ButtonBase, CircularProgress, Stack, Box, TextField, InputAdornment, useMediaQuery,
   Dialog, DialogTitle, DialogContent, DialogActions,
 } from '@mui/material';
-import { DataGrid, GridColDef } from '@mui/x-data-grid';
 import { orderService } from '../../services/orderService';
-import { agentService } from '../../services/agentService';
 import IconifyIcon from '../../components/base/IconifyIcon';
-import { useConfirm } from '../../hooks/useConfirm';
 import AlertMessages from '../../components/AlertMessages';
+import { RingHeader, STEPS, STEP_OF, fmt } from '../../components/OrderSteps';
+import { TOSS } from '../../components/TossUI';
+import { Region, regionOf, sidoLabel } from '../../utils/regions';
 
-const STATUS_LABEL: Record<string, string> = {
-  REQUESTED: '승인 대기',
-  APPROVED: '발송 필요',
-  HQ_SENT: '배달기사 수령 대기',
-  DRIVER_RECEIVED: '가맹점주 검수 대기',
-  DONE: '완료',
-  CANCELLED: '취소됨',
-  REJECTED: '거절됨',
-};
-const STATUS_COLOR: Record<string, any> = {
-  REQUESTED: 'warning',
-  APPROVED: 'info',
-  HQ_SENT: 'primary',
-  DRIVER_RECEIVED: 'secondary',
-  DONE: 'success',
-  CANCELLED: 'default',
-  REJECTED: 'error',
-};
-
-// status → { 완료된 단계 수, 현재 활성 단계 }
-const STAGE_MAP: Record<string, { done: number; active: number }> = {
-  REQUESTED:       { done: 0, active: 0 },
-  APPROVED:        { done: 0, active: 1 },
-  HQ_SENT:         { done: 1, active: 2 },
-  DRIVER_RECEIVED: { done: 2, active: 3 },
-  DONE:            { done: 3, active: 0 },
-};
-
-const StepBadge = ({ n, done, active }: { n: number; done: number; active: number }) => {
-  const isDone = n <= done;
-  const isActive = n === active;
-  return (
-    <Box sx={{
-      width: 26, height: 26, borderRadius: '50%',
-      display: 'flex', alignItems: 'center', justifyContent: 'center',
-      bgcolor: isDone ? 'success.main' : isActive ? 'primary.main' : 'grey.200',
-      color: isDone || isActive ? 'white' : 'text.disabled',
-      fontSize: 11, fontWeight: 800, flexShrink: 0,
-      boxShadow: isActive ? '0 0 0 3px rgba(25,118,210,0.25)' : 'none',
-    }}>
-      {isDone ? <IconifyIcon icon="mingcute:check-fill" width={13} /> : n}
-    </Box>
-  );
-};
-
-const StepProgress = ({ status }: { status: string }) => {
-  const { done, active } = STAGE_MAP[status] ?? { done: 0, active: 0 };
-  return (
-    <Stack direction="row" gap={0.5} alignItems="center">
-      {[1, 2, 3].map((n, i) => (
-        <Stack key={n} direction="row" alignItems="center" gap={0.5}>
-          <StepBadge n={n} done={done} active={active} />
-          {i < 2 && (
-            <Box sx={{ width: 14, height: 2, bgcolor: n <= done ? 'success.main' : 'grey.300', borderRadius: 1 }} />
-          )}
-        </Stack>
-      ))}
-    </Stack>
-  );
-};
-
-const REVIEW_LABEL: Record<string, { label: string; color: any }> = {
-  reject: { label: '거절 검토', color: 'error' },
-  review: { label: '확인 필요', color: 'warning' },
-  approve: { label: '이상 없음', color: 'success' },
-};
-
-const ACTIVE_STATUSES = new Set(['REQUESTED', 'APPROVED', 'HQ_SENT', 'DRIVER_RECEIVED']);
-const DONE_STATUSES   = new Set(['CANCELLED', 'REJECTED']); // DONE은 표시 안 함 (자동 소멸)
+// 발주 관리 = 승인된 발주의 배송 절차 확인 (승인·거절은 가맹점 네트워크에서). 지역 | 가맹점 | 배송 현황 세 칸.
+// 점주 식자재 발주와 같은 5단계 고리(요청·승인·발송·기사 수령·입고)로 지금 어디까지 왔는지 보여 준다
+const STAGES = [
+  { key: 'SEND', title: '발송 대기', hint: '승인됐어요. 발송 처리하면 배달기사 링크가 생겨요.', color: '#D97706', status: 'APPROVED' },
+  { key: 'PICKUP', title: '기사 수령 대기', hint: '발송했어요. 기사가 받으면 다음 단계로 넘어가요.', color: '#7A4FD6', status: 'HQ_SENT' },
+  { key: 'INSPECT', title: '점주 검수 대기', hint: '가맹점에 도착했어요. 점주가 검수하면 입고돼요.', color: TOSS.green, status: 'DRIVER_RECEIVED' },
+];
+const SHIPPING = new Set(STAGES.map((s) => s.status));
+// 발송 대기 글자·버튼용 진한 호박색 (흰 바탕 대비 4.5:1 이상)
+const SEND_INK = '#B45309';
 
 const AdminOrders = () => {
-  const theme = useTheme();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const filterStoreId = searchParams.get('storeId') ? Number(searchParams.get('storeId')) : null;
+  const touch = useMediaQuery('(hover: none)');
 
   const [allRows, setAllRows] = useState<any[]>([]);
-  const [dismissedIds, setDismissedIds] = useState<Set<number>>(() => {
-    try {
-      const stored = localStorage.getItem('admin_dismissed_order_ids');
-      return stored ? new Set<number>(JSON.parse(stored)) : new Set<number>();
-    } catch { return new Set<number>(); }
-  });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
-  const [tab, setTab] = useState(0);
-  const confirm = useConfirm();
-  const [hqSendTarget, setHqSendTarget] = useState<number | null>(null);
-  const [flags, setFlags] = useState<Record<number, any>>({});
-
-  // 심사 결과를 못 불러와도(007 적용 전 등) 발주 처리는 그대로 할 수 있어야 한다
-  const loadFlags = async () => {
-    try {
-      const rows = await agentService.getOrderFlags();
-      // 최신순으로 오므로 같은 발주는 가장 최근 심사를 쓴다
-      const next: Record<number, any> = {};
-      rows.forEach((p) => { if (next[p.payload.orderId] === undefined) next[p.payload.orderId] = { ...p.payload, rationale: p.rationale }; });
-      setFlags(next);
-    } catch { /* 위험 점수만 표시되지 않는다 */ }
-  };
+  const [view, setView] = useState('ALL');
+  const [query, setQuery] = useState('');
+  const [sido, setSido] = useState('');
+  const [sigun, setSigun] = useState('');
+  const [storeId, setStoreId] = useState<number | null>(null);
+  const [mobileDetail, setMobileDetail] = useState(false); // 좁은 화면: 가맹점을 누르면 배송 현황만
+  // 발송 처리할 발주: 한 건 또는 가맹점·지역 단위 일괄
+  const [sendTarget, setSendTarget] = useState<{ ids: number[]; label: string } | null>(null);
+  const [sending, setSending] = useState(false);
 
   const loadOrders = async () => {
     try {
@@ -121,11 +49,13 @@ const AdminOrders = () => {
         id: item.id,
         storeId: item.store?.id ?? null,
         storeName: item.store?.storeName ?? '-',
+        region: regionOf(item.store?.region, item.store?.address),
         name: item.ingredient?.name ?? '-',
         quantity: item.orderedQty ?? item.quantity,
         unit: item.ingredient?.unit ?? '',
         status: item.status,
-        orderedAt: item.orderedAt ? new Date(item.orderedAt).toLocaleString() : '-',
+        // 단계마다 일어난 시각 (요청·승인·발송·기사 수령)
+        times: [item.orderedAt, item.approvedAt, item.hqSentAt, item.driverReceivedAt].map((t: string | null) => (t ? new Date(t) : null)),
         deliveryToken: item.deliveryToken ?? null,
       })));
     } catch {
@@ -137,380 +67,303 @@ const AdminOrders = () => {
 
   useEffect(() => {
     loadOrders();
-    loadFlags();
     const timer = setInterval(loadOrders, 5000); // 5초마다 자동 갱신
-    const flagTimer = setInterval(loadFlags, 60000); // 심사는 5분 주기라 자주 볼 필요가 없다
-    return () => { clearInterval(timer); clearInterval(flagTimer); };
+    return () => clearInterval(timer);
   }, []);
 
-  const visibleRows = (filterStoreId ? allRows.filter(r => r.storeId === filterStoreId) : allRows)
-    .filter(r => !dismissedIds.has(r.id))
-    .map(r => ({ ...r, riskScore: flags[r.id]?.score ?? null, flag: flags[r.id] ?? null }));
-  const activeRows = visibleRows.filter(r => ACTIVE_STATUSES.has(r.status));
-  const doneRows   = visibleRows.filter(r => DONE_STATUSES.has(r.status));
-
-  const withStatus = (id: number, status: string) =>
-    setAllRows(prev => prev.map(r => r.id === id ? { ...r, status } : r));
-
-  const handleApprove = async (id: number) => {
-    try {
-      await orderService.approve(id);
-      withStatus(id, 'APPROVED');
-      setSuccess('발주가 승인되었습니다.');
-    } catch { setError('승인에 실패했습니다.'); }
-  };
-
-  const handleReject = async (id: number) => {
-    if (!await confirm({ message: '이 발주를 거절하시겠습니까?', confirmLabel: '거절', severity: 'error' })) return;
-    try {
-      await orderService.updateStatus(id, 'REJECTED');
-      withStatus(id, 'REJECTED');
-      setSuccess('발주가 거절되었습니다.');
-    } catch { setError('거절 처리에 실패했습니다.'); }
-  };
-
-  const handleHqSendConfirm = async () => {
-    if (hqSendTarget === null) return;
-    try {
-      // 전용 hq-send API(유통기한·QR)가 아직 없어 상태 변경 API 로 처리한다 (유통기한 입력은 DEV_ROADMAP D-3)
-      await orderService.updateStatus(hqSendTarget, 'HQ_SENT');
-      withStatus(hqSendTarget, 'HQ_SENT');
-      setSuccess('발송 검수가 완료되었습니다.');
-      setHqSendTarget(null);
-    } catch {
-      setError('발송 검수 처리에 실패했습니다.');
-      setHqSendTarget(null);
+  const handleSendConfirm = async () => {
+    if (!sendTarget) return;
+    setSending(true);
+    let failed = 0;
+    // 전용 hq-send API(유통기한·QR)도 일괄 API 도 아직 없어 상태 변경 API 를 한 건씩 부른다 (유통기한 입력은 DEV_ROADMAP D-3)
+    for (const id of sendTarget.ids) {
+      try { await orderService.updateStatus(id, 'HQ_SENT'); } catch { failed += 1; }
     }
+    const ok = sendTarget.ids.length - failed;
+    if (ok) setSuccess(`${ok}건을 발송 처리했어요. 배달기사 링크를 복사해 보내 주세요.`);
+    if (failed) setError(`${failed}건은 발송 처리하지 못했어요. 다시 시도해 주세요.`);
+    setSending(false);
+    setSendTarget(null);
+    await loadOrders();
   };
 
-  const handleClearCompleted = () => {
-    const next = new Set([...dismissedIds, ...doneRows.map(r => r.id)]);
-    setDismissedIds(next);
-    localStorage.setItem('admin_dismissed_order_ids', JSON.stringify([...next]));
-    setSuccess('완료된 발주 목록이 초기화되었습니다.');
-  };
 
-  // 전체 보기에서는 어느 가맹점 발주인지 보여준다 (매장으로 거른 화면은 생략)
-  const storeColumn: GridColDef[] = filterStoreId ? [] : [{
-    field: 'storeName', headerName: '가맹점', width: 150,
-    renderCell: (p) => (
-      <Stack direction="row" alignItems="center" gap={1} sx={{ height: 1, minWidth: 0 }}>
-        <Box sx={{
-          width: 28, height: 28, flexShrink: 0, borderRadius: 1.5, bgcolor: 'primary.light', color: 'primary.main',
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-        }}>
-          <IconifyIcon icon="mingcute:store-2-line" width={16} />
+  // 배송 중 발주 (매장 하나로 들어온 주소면 그 매장만)
+  const shipping = allRows.filter((r) => SHIPPING.has(r.status) && (!filterStoreId || r.storeId === filterStoreId));
+  const stageOf = (key: string) => STAGES.find((s) => s.key === key);
+  const inView = shipping.filter((r) => view === 'ALL' || r.status === stageOf(view)?.status);
+  const waitingApproval = allRows.filter((r) => r.status === 'REQUESTED').length;
+
+  // 왼쪽: 시·도 (발주 많은 순), 고른 시·도 아래에 시·군·구
+  const tally = (rows: any[], key: (r: any) => string) => Object.entries(rows.reduce<Record<string, number>>((acc, r) => {
+    const k = key(r); acc[k] = (acc[k] ?? 0) + 1; return acc;
+  }, {})).sort((x, y) => y[1] - x[1]);
+  const sidoList = tally(inView, (r) => r.region.sido);
+  const sigunList = sido ? tally(inView.filter((r) => r.region.sido === sido), (r) => r.region.sigun || '그 밖') : [];
+  const regionRows = inView.filter((r) => (!sido || r.region.sido === sido) && (!sigun || (r.region.sigun || '그 밖') === sigun));
+
+  // 가운데: 그 지역 가맹점 (발송 대기 많은 곳 → 발주 많은 곳)
+  const stores = [...regionRows.reduce((m, r) => {
+    if (!m.has(r.storeId)) m.set(r.storeId, { storeId: r.storeId, storeName: r.storeName, region: r.region as Region, rows: [] as any[] });
+    m.get(r.storeId)!.rows.push(r);
+    return m;
+  }, new Map<number, { storeId: number; storeName: string; region: Region; rows: any[] }>()).values()]
+    .filter((g) => !query.trim() || g.storeName.includes(query.trim()))
+    .sort((x, y) => y.rows.filter((r: any) => r.status === 'APPROVED').length - x.rows.filter((r: any) => r.status === 'APPROVED').length
+      || y.rows.length - x.rows.length);
+
+  // 오른쪽: 고른 가맹점 (없거나 목록에서 빠졌으면 맨 위 가맹점)
+  const store = stores.find((g) => g.storeId === storeId) ?? stores[0] ?? null;
+  const waitedSince = (r: any) => r.times[(STEP_OF[r.status] ?? 1) - 1]?.getTime() ?? 0;
+  // 일괄 발송 대상 (발송 대기만): 고른 가맹점 / 고른 지역 전체 (가맹점 검색과 무관)
+  const storeSend = store ? store.rows.filter((r: any) => r.status === 'APPROVED') : [];
+  const regionSend = regionRows.filter((r) => r.status === 'APPROVED');
+  const storeRows = store ? [...store.rows].sort((x, y) => (STEP_OF[x.status] - STEP_OF[y.status]) || (waitedSince(x) - waitedSince(y))) : [];
+
+  // 발주 한 건 = 타일 하나 (점주 화면과 같은 고리). 여러 장이 나란히 놓이므로 바탕은 모두 흰색으로 같게 두고,
+  // 단계 색은 고리·윗선·버튼에만 쓴다. 본사가 할 일(발송 처리)이 있는 타일만 윗선을 굵게
+  const tile = (r: any) => {
+    const stage = STAGES.find((s) => s.status === r.status)!;
+    const done = STEP_OF[r.status] ?? 1;
+    const todo = r.status === 'APPROVED';
+    const ink = TOSS.text;
+    const sub = TOSS.sub;
+    return (
+      <Box key={r.id} sx={{
+        display: 'flex', flexDirection: 'column', borderRadius: '16px', p: 1.75, minHeight: 196, bgcolor: '#FFFFFF',
+        '&:hover .ring-wrap': { transform: 'scale(1.08)' }, '&:hover .ring-hint': { opacity: 1, height: 'auto' },
+        border: `1px solid ${TOSS.line}`, boxShadow: `inset 0 ${todo ? 4 : 2}px 0 ${todo ? stage.color : `${stage.color}66`}`,
+      }}>
+        <RingHeader done={done} times={r.times} status={r.status} color={stage.color} solid={false} touch={touch} />
+        <Typography noWrap sx={{ fontSize: 15, fontWeight: 700, color: ink, mt: 1.5 }}>{r.name}</Typography>
+        <Typography sx={{ fontSize: 22, fontWeight: 800, color: ink, letterSpacing: '-0.02em', lineHeight: 1.2 }}>
+          {r.quantity}<Box component="span" sx={{ fontSize: 14, fontWeight: 700, color: sub, ml: 0.25 }}>{r.unit}</Box>
+        </Typography>
+        <Typography sx={{ fontSize: 12, color: sub, mt: 0.5 }}>요청 {fmt(r.times[0])}</Typography>
+        {done > 1 && r.times[done - 1] && <Typography sx={{ fontSize: 12, color: sub }}>{STEPS[done - 1]} {fmt(r.times[done - 1])}</Typography>}
+        <Box sx={{ mt: 'auto', pt: 1.25 }}>
+          {r.status === 'APPROVED' ? (
+            <Button fullWidth onClick={() => setSendTarget({ ids: [r.id], label: `${r.storeName} ${r.name}` })} startIcon={<IconifyIcon icon="mingcute:send-plane-line" width={16} />}
+              sx={{ borderRadius: '12px', py: 0.75, fontSize: 14, fontWeight: 800, bgcolor: `${stage.color}17`, color: SEND_INK, '&:hover': { bgcolor: `${stage.color}29` } }}>
+              발송 처리
+            </Button>
+          ) : r.status === 'HQ_SENT' && r.deliveryToken ? (
+            <Button fullWidth startIcon={<IconifyIcon icon="mingcute:link-line" width={16} />}
+              onClick={() => { navigator.clipboard.writeText(`${window.location.origin}/driver/${r.deliveryToken}`); setSuccess('배달기사 링크를 복사했어요.'); }}
+              sx={{ borderRadius: '12px', py: 0.75, fontSize: 14, fontWeight: 700, bgcolor: `${stage.color}12`, color: stage.color, '&:hover': { bgcolor: `${stage.color}22` } }}>
+              기사 링크 복사
+            </Button>
+          ) : (
+            <Typography sx={{ fontSize: 12.5, color: TOSS.sub, textAlign: 'center', py: 0.8 }}>점주 검수를 기다려요</Typography>
+          )}
         </Box>
-        <Typography fontWeight={700} fontSize={13.5} noWrap>{p.value}</Typography>
-      </Stack>
-    ),
-  }];
+      </Box>
+    );
+  };
 
-  const activeColumns: GridColDef[] = [
-    ...storeColumn,
-    { field: 'orderedAt', headerName: '발주 일시', width: 170 },
-    { field: 'name', headerName: '식자재', flex: 1, minWidth: 130 },
-    {
-      field: 'quantity', headerName: '수량', width: 100, align: 'right', headerAlign: 'right',
-      renderCell: (p) => (
-        <Typography fontWeight={600} fontSize={14}>
-          {p.value} <span style={{ color: '#999', fontWeight: 400 }}>{p.row.unit}</span>
-        </Typography>
-      ),
-    },
-    {
-      field: 'riskScore', headerName: 'AI 위험 점수', width: 130, align: 'center', headerAlign: 'center',
-      renderCell: (p) => {
-        const f = p.row.flag;
-        if (!f) return <Typography variant="caption" color="text.disabled">-</Typography>;
-        const review = REVIEW_LABEL[f.recommendation];
-        return (
-          <Tooltip arrow title={
-            <Box sx={{ whiteSpace: 'pre-wrap' }}>
-              {f.rationale}
-              {(f.flags ?? []).map((x: any) => `\n• ${x.detail} (+${x.points})`).join('')}
-              {'\n규칙 기반 점수이며 확률이 아닙니다. 판단은 관리자가 합니다.'}
-            </Box>
-          }>
-            <Chip label={`${f.score} ${review?.label ?? ''}`} color={review?.color ?? 'default'} size="small" sx={{ fontWeight: 700, fontSize: 11 }} />
-          </Tooltip>
-        );
-      },
-    },
-    {
-      field: 'steps', headerName: '진행 단계', width: 160,
-      renderCell: (p) => <StepProgress status={p.row.status} />,
-      sortable: false,
-    },
-    {
-      field: 'status', headerName: '현재 상태', width: 160,
-      renderCell: (p) => (
-        <Chip
-          label={STATUS_LABEL[p.value] ?? p.value}
-          color={STATUS_COLOR[p.value] ?? 'default'}
-          size="small" variant="filled" sx={{ fontWeight: 700, fontSize: 11 }}
-        />
-      ),
-    },
-    {
-      field: 'actions', headerName: '처리', width: 210, sortable: false,
-      renderCell: (p) => {
-        const { status, id } = p.row;
-        if (status === 'REQUESTED') return (
-          <Stack direction="row" gap={0.5}>
-            <Button variant="contained" size="small" onClick={() => handleApprove(id)} sx={{ borderRadius: 2, fontSize: 12 }}>
-              승인
-            </Button>
-            <Button variant="outlined" color="error" size="small" onClick={() => handleReject(id)} sx={{ borderRadius: 2, fontSize: 12 }}>
-              거절
-            </Button>
-          </Stack>
-        );
-        if (status === 'APPROVED') return (
-          <Button variant="contained" color="success" size="small"
-            onClick={() => setHqSendTarget(id)} sx={{ borderRadius: 2, fontSize: 12 }}>
-            발송 검수완료 →
-          </Button>
-        );
-        if (status === 'HQ_SENT') {
-          const driverUrl = p.row.deliveryToken
-            ? `${window.location.origin}/driver/${p.row.deliveryToken}`
-            : null;
-          return driverUrl ? (
-            <Button variant="contained" color="secondary" size="small"
-              onClick={() => { navigator.clipboard.writeText(driverUrl); setSuccess('드라이버 링크가 복사되었습니다.'); }}
-              sx={{ borderRadius: 2, fontSize: 11 }}>
-              링크 복사
-            </Button>
-          ) : null;
-        }
-        if (status === 'DRIVER_RECEIVED') return (
-          <Chip label="가맹점주 검수 대기 중" size="small" variant="outlined" color="warning" sx={{ fontWeight: 600 }} />
-        );
-        return null;
-      },
-    },
-  ];
+  const views = [{ key: 'ALL', title: '배송 중 전체', color: TOSS.text, hint: '' }, ...STAGES];
+  const curTitle = views.find((v) => v.key === view)!.title;
+  const pickSido = (k: string) => { setSido(k); setSigun(''); setStoreId(null); setMobileDetail(false); };
 
-  const doneColumns: GridColDef[] = [
-    ...storeColumn,
-    { field: 'orderedAt', headerName: '발주 일시', width: 180 },
-    { field: 'name', headerName: '식자재', flex: 1, minWidth: 160 },
-    {
-      field: 'quantity', headerName: '수량', width: 120, align: 'right', headerAlign: 'right',
-      renderCell: (p) => (
-        <Typography fontWeight={600} fontSize={14}>
-          {p.value} <span style={{ color: '#999', fontWeight: 400 }}>{p.row.unit}</span>
-        </Typography>
-      ),
-    },
-    {
-      field: 'status', headerName: '처리 결과', width: 150,
-      renderCell: (p) => (
-        <Chip
-          label={STATUS_LABEL[p.value] ?? p.value}
-          color={STATUS_COLOR[p.value] ?? 'default'}
-          size="small" variant="filled" sx={{ fontWeight: 700 }}
-        />
-      ),
-    },
-  ];
+  // 세 칸의 공통 틀
+  const pane = { bgcolor: '#FFFFFF', borderRadius: '18px', boxShadow: '0 1px 2px rgba(15,30,50,0.05), 0 6px 18px rgba(15,30,50,0.05)', overflow: 'hidden' };
+  const paneHead = (title: string, sub?: string) => (
+    <Box sx={{ px: 2, pt: 1.75, pb: 1.25 }}>
+      <Typography sx={{ fontSize: 14, fontWeight: 800, color: TOSS.text }}>{title}</Typography>
+      {sub && <Typography sx={{ fontSize: 12, color: TOSS.sub }}>{sub}</Typography>}
+    </Box>
+  );
+  const navItem = (key: string, label: string, n: number, on: boolean, onClick: () => void, indent = false) => (
+    <ButtonBase key={key} onClick={onClick} sx={{ width: 1, justifyContent: 'space-between', px: indent ? 3 : 2, py: indent ? 0.75 : 1,
+      fontSize: indent ? 13 : 14, fontWeight: on ? 800 : 600, color: on ? TOSS.green : TOSS.text, textAlign: 'left',
+      bgcolor: on ? '#E7F6F0' : 'transparent', borderLeft: `3px solid ${on ? TOSS.green : 'transparent'}`, '&:hover': { bgcolor: on ? '#E7F6F0' : '#F6F8F9' } }}>
+      <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{label}</Box>
+      <Box component="span" sx={{ fontSize: 12.5, fontWeight: 800, color: on ? TOSS.green : TOSS.sub, ml: 1 }}>{n}</Box>
+    </ButtonBase>
+  );
+  const stageBadges = (rows: any[]) => (
+    <Stack direction="row" gap={0.5} flexWrap="wrap">
+      {STAGES.map((s) => {
+        const n = rows.filter((r) => r.status === s.status).length;
+        return n ? (
+          <Box key={s.key} sx={{ px: 0.9, py: 0.2, borderRadius: '999px', fontSize: 11.5, fontWeight: 800, color: s.color, bgcolor: `${s.color}14` }}>
+            {s.title} {n}
+          </Box>
+        ) : null;
+      })}
+    </Stack>
+  );
 
   return (
-    <Stack gap={3} sx={{ bgcolor: 'background.default' }}>
-      {filterStoreId && (
-        <Stack direction="row" justifyContent="flex-end">
-          <Button
-            variant="outlined" size="small"
-            startIcon={<IconifyIcon icon="mingcute:arrow-left-line" width={14} />}
-            onClick={() => navigate('/admin/orders')}
-          >
-            전체 발주 보기
-          </Button>
-        </Stack>
-      )}
-
+    <Stack gap={2}>
       <AlertMessages error={error} success={success}
         onClearError={() => setError('')} onClearSuccess={() => setSuccess('')} />
 
-      {/* 승인 대기 중인 가맹점 요약 */}
-      {!filterStoreId && (() => {
-        const pendingByStore = Object.values(
-          allRows
-            .filter(r => r.status === 'REQUESTED')
-            .reduce<Record<number, { storeId: number; storeName: string; count: number }>>((acc, r) => {
-              if (!acc[r.storeId]) acc[r.storeId] = { storeId: r.storeId, storeName: r.storeName, count: 0 };
-              acc[r.storeId].count += 1;
-              return acc;
-            }, {})
-        );
-        if (pendingByStore.length === 0) return null;
-        return (
-          <Paper sx={{ p: 2.5, border: `1px solid ${theme.palette.warning.light}`, borderRadius: '10px', bgcolor: 'warning.50' }}>
-            <Stack direction="row" alignItems="center" gap={1} mb={1.5}>
-              <IconifyIcon icon="mingcute:alert-fill" color={theme.palette.warning.main} width={18} />
-              <Typography variant="subtitle2" fontWeight={700} color="warning.dark">
-                승인 대기 중인 가맹점 ({pendingByStore.length}곳)
-              </Typography>
-            </Stack>
-            <Stack direction="row" flexWrap="wrap" gap={1}>
-              {pendingByStore.map(s => (
-                <Chip
-                  key={s.storeId}
-                  label={`${s.storeName}  ${s.count}건`}
-                  color="warning"
-                  variant="filled"
-                  clickable
-                  onClick={() => navigate(`/admin/orders?storeId=${s.storeId}&storeName=${encodeURIComponent(s.storeName)}`)}
-                  sx={{ fontWeight: 700, fontSize: 13 }}
-                />
-              ))}
-            </Stack>
-          </Paper>
-        );
-      })()}
+      {/* 제목 */}
+      <Box>
+        {filterStoreId && (
+          <ButtonBase onClick={() => navigate('/admin/orders')} sx={{ gap: 0.5, mb: 0.5, fontSize: 13, fontWeight: 700, color: TOSS.sub, borderRadius: '6px' }}>
+            <IconifyIcon icon="mingcute:left-line" width={14} />전체 배송 보기
+          </ButtonBase>
+        )}
+        <Typography sx={{ fontSize: 22, fontWeight: 800, color: TOSS.text, letterSpacing: '-0.02em' }}>배송 현황</Typography>
+        <Typography sx={{ fontSize: 13, color: TOSS.sub }}>지역 → 가맹점을 고르면 그 가맹점의 배송 단계가 보여요. 고리의 칸을 가리키면 단계별 시각이 나와요.</Typography>
+      </Box>
 
-      {/* 3단계 흐름 안내 */}
-      <Paper sx={{ p: 2.5, border: `1px solid ${theme.palette.divider}`, borderRadius: '10px' }}>
-        <Typography variant="subtitle2" color="text.secondary" mb={1.5} fontWeight={700}>
-          검수 책임 흐름
-        </Typography>
-        <Stack direction="row" gap={1} alignItems="stretch" flexWrap="wrap">
-          {[
-            {
-              n: 1, label: '본사 발송 검수완료', desc: '발주 승인 후 발송 처리',
-              color: 'primary.main', bg: 'primary.50',
-              statuses: ['REQUESTED', 'APPROVED'],
-            },
-            {
-              n: 2, label: '배달기사 수령 검수완료', desc: '배달기사가 제품 확인 후 처리',
-              color: 'success.main', bg: 'success.50',
-              statuses: ['HQ_SENT'],
-            },
-            {
-              n: 3, label: '가맹점주 수령 검수완료', desc: '가맹점주가 제품 확인 후 처리',
-              color: 'warning.main', bg: 'warning.50',
-              statuses: ['DRIVER_RECEIVED'],
-            },
-          ].map((item, i) => {
-            const count = allRows.filter(r => item.statuses.includes(r.status)).length;
-            return (
-              <Stack key={item.n} direction="row" alignItems="center" gap={1} sx={{ flex: 1, minWidth: 220 }}>
-                <Box sx={{ flex: 1, px: 2, py: 1.5, bgcolor: 'action.hover', borderRadius: 2, border: `1px solid ${theme.palette.divider}` }}>
-                  <Stack direction="row" justifyContent="space-between" alignItems="center">
-                    <Typography variant="caption" color={item.color} fontWeight={800}>
-                      [{item.n}단계] {item.label}
+      {/* 단계 요약: 누르면 세 칸 모두 그 단계만 */}
+      <Box sx={{ display: 'grid', gap: 1, gridTemplateColumns: { xs: 'repeat(2, 1fr)', sm: 'repeat(4, 1fr)' } }}>
+        {views.map((v) => {
+          const on = view === v.key;
+          const c = shipping.filter((r) => v.key === 'ALL' || r.status === stageOf(v.key)?.status).length;
+          return (
+            <ButtonBase key={v.key} onClick={() => setView(v.key)} aria-pressed={on}
+              sx={{ display: 'block', textAlign: 'left', px: 1.75, py: 1.25, borderRadius: '14px', transition: 'all .15s',
+                bgcolor: on ? '#FFFFFF' : TOSS.bg, boxShadow: on ? `inset 0 0 0 2px ${v.color}, 0 6px 18px rgba(15,30,50,0.06)` : 'none' }}>
+              <Typography sx={{ fontSize: 12.5, fontWeight: 700, color: TOSS.sub }}>{v.title}</Typography>
+              <Typography sx={{ fontSize: 22, fontWeight: 900, lineHeight: 1.2, color: c ? v.color : TOSS.text }}>
+                {loading ? '…' : c}<Box component="span" sx={{ fontSize: 13, fontWeight: 700, color: TOSS.sub, ml: 0.25 }}>건</Box>
+              </Typography>
+            </ButtonBase>
+          );
+        })}
+      </Box>
+
+      {/* 승인은 가맹점 네트워크에서 */}
+      {!filterStoreId && waitingApproval > 0 && (
+        <ButtonBase onClick={() => navigate('/admin/stores')}
+          sx={{ justifyContent: 'space-between', px: 2, py: 1.1, borderRadius: '12px', bgcolor: TOSS.bg, color: TOSS.text, fontSize: 13.5, fontWeight: 700 }}>
+          <Stack direction="row" alignItems="center" gap={1}>
+            <IconifyIcon icon="mingcute:time-line" width={17} />
+            승인을 기다리는 발주 {waitingApproval}건은 가맹점 네트워크에서 승인해요
+          </Stack>
+          <IconifyIcon icon="mingcute:right-line" width={16} />
+        </ButtonBase>
+      )}
+
+      {loading ? (
+        <Box sx={{ display: 'flex', justifyContent: 'center', py: 8 }}><CircularProgress /></Box>
+      ) : inView.length === 0 ? (
+        <Stack alignItems="center" gap={1} sx={{ py: 8 }}>
+          <IconifyIcon icon="mingcute:truck-line" width={44} color={TOSS.sub} />
+          <Typography sx={{ fontWeight: 700, color: TOSS.sub }}>{curTitle} 발주가 없어요.</Typography>
+        </Stack>
+      ) : (
+        /* 지역 | 가맹점 | 배송 현황 (좁은 화면은 위아래, 가맹점을 누르면 배송 현황만) */
+        <Box sx={{ display: 'grid', gap: 1.5, alignItems: 'start',
+          gridTemplateColumns: { xs: '1fr', md: '200px 280px minmax(0, 1fr)' } }}>
+          {/* 지역 */}
+          <Box sx={{ ...pane, display: { xs: mobileDetail ? 'none' : 'block', md: 'block' }, pb: 1 }}>
+            {paneHead('지역', `${sidoList.length}곳에서 배송 중`)}
+            {navItem('all', '전체 지역', inView.length, !sido, () => pickSido(''))}
+            {sidoList.map(([k, n]) => (
+              <Box key={k}>
+                {navItem(k, sidoLabel(k), n, sido === k && !sigun, () => pickSido(k))}
+                {sido === k && sigunList.length > 1 && sigunList.map(([g, m]) =>
+                  navItem(`${k}-${g}`, g, m, sigun === g, () => { setSigun(g); setStoreId(null); }, true))}
+              </Box>
+            ))}
+          </Box>
+
+          {/* 가맹점 */}
+          <Box sx={{ ...pane, display: { xs: mobileDetail ? 'none' : 'block', md: 'block' } }}>
+            {paneHead(sido ? `${sidoLabel(sido)}${sigun ? ` ${sigun}` : ''} 가맹점` : '전체 가맹점', `${stores.length}곳`)}
+            <Box sx={{ px: 1.5, pb: 1 }}>
+              <TextField size="small" fullWidth placeholder="가맹점 찾기" value={query} onChange={(e) => setQuery(e.target.value)}
+                inputProps={{ 'aria-label': '가맹점 검색' }}
+                sx={{ '& .MuiInputBase-root': { height: 36, borderRadius: '10px', bgcolor: TOSS.bg }, '& fieldset': { border: 'none' } }}
+                InputProps={{ startAdornment: <InputAdornment position="start"><IconifyIcon icon="mingcute:search-line" width={16} color={TOSS.sub} /></InputAdornment> }} />
+            </Box>
+            {regionSend.length > 1 && (
+              <Box sx={{ px: 1.5, pb: 1 }}>
+                <Button fullWidth size="small" disabled={sending} startIcon={<IconifyIcon icon="mingcute:send-plane-line" width={15} />}
+                  onClick={() => setSendTarget({ ids: regionSend.map((r) => r.id), label: `${sido ? `${sidoLabel(sido)}${sigun ? ` ${sigun}` : ''}` : '전체 지역'} 발송 대기` })}
+                  sx={{ borderRadius: '10px', fontWeight: 800, color: SEND_INK, bgcolor: '#FEF3E2', '&:hover': { bgcolor: '#FCE7C8' } }}>
+                  이 지역 발송 대기 {regionSend.length}건 모두 발송
+                </Button>
+              </Box>
+            )}
+            <Box sx={{ maxHeight: { md: 560 }, overflowY: 'auto' }}>
+              {stores.length === 0 ? (
+                <Typography sx={{ px: 2, py: 3, fontSize: 13, color: TOSS.sub }}>찾는 가맹점이 없어요.</Typography>
+              ) : stores.map((g) => {
+                const on = store?.storeId === g.storeId;
+                return (
+                  <ButtonBase key={g.storeId} onClick={() => { setStoreId(g.storeId); setMobileDetail(true); }}
+                    sx={{ width: 1, display: 'block', textAlign: 'left', px: 2, py: 1.25, borderTop: `1px solid ${TOSS.line}`,
+                      bgcolor: on ? '#F1FAF6' : 'transparent', boxShadow: on ? `inset 3px 0 0 ${TOSS.green}` : 'none', '&:hover': { bgcolor: on ? '#F1FAF6' : '#F8F9FA' } }}>
+                    <Stack direction="row" justifyContent="space-between" alignItems="baseline" gap={1}>
+                      <Typography noWrap sx={{ fontSize: 14.5, fontWeight: 800, color: on ? TOSS.green : TOSS.text }}>{g.storeName}</Typography>
+                      <Typography sx={{ fontSize: 12.5, fontWeight: 800, color: TOSS.sub, flexShrink: 0 }}>{g.rows.length}건</Typography>
+                    </Stack>
+                    <Typography noWrap sx={{ fontSize: 12, color: TOSS.sub, mb: 0.6 }}>
+                      {[sidoLabel(g.region.sido), g.region.sigun].filter(Boolean).join(' ')}
                     </Typography>
-                    {count > 0 && (
-                      <Chip label={`${count}건`} size="small" color="error" sx={{ height: 18, fontSize: 10, fontWeight: 700 }} />
+                    {stageBadges(g.rows)}
+                  </ButtonBase>
+                );
+              })}
+            </Box>
+          </Box>
+
+          {/* 배송 현황 */}
+          <Box sx={{ ...pane, p: 2, display: { xs: mobileDetail ? 'block' : 'none', md: 'block' }, minHeight: { md: 420 } }}>
+            {!store ? (
+              <Typography sx={{ py: 6, textAlign: 'center', color: TOSS.sub }}>가맹점을 골라 주세요.</Typography>
+            ) : (
+              <>
+                <ButtonBase onClick={() => setMobileDetail(false)}
+                  sx={{ display: { xs: 'inline-flex', md: 'none' }, gap: 0.5, mb: 1, fontSize: 13, fontWeight: 700, color: TOSS.sub, borderRadius: '6px' }}>
+                  <IconifyIcon icon="mingcute:left-line" width={14} />가맹점 목록
+                </ButtonBase>
+                <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ xs: 'flex-start', sm: 'center' }} gap={1} mb={1.75}>
+                  <Stack direction="row" alignItems="center" gap={1.25} sx={{ minWidth: 0 }}>
+                    <Box sx={{ width: 40, height: 40, borderRadius: '12px', bgcolor: '#E7F6F0', color: TOSS.green, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                      <IconifyIcon icon="mingcute:store-2-line" width={21} />
+                    </Box>
+                    <Box sx={{ minWidth: 0 }}>
+                      <Typography noWrap sx={{ fontSize: 18, fontWeight: 800, color: TOSS.text }}>{store.storeName}</Typography>
+                      <Typography noWrap sx={{ fontSize: 12.5, color: TOSS.sub }}>
+                        {[sidoLabel(store.region.sido), store.region.sigun, store.region.sgg].filter(Boolean).join(' ')} · 배송 중 {store.rows.length}건
+                      </Typography>
+                    </Box>
+                  </Stack>
+                  <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap">
+                    {stageBadges(store.rows)}
+                    {storeSend.length > 1 && (
+                      <Button size="small" variant="contained" disableElevation disabled={sending}
+                        startIcon={<IconifyIcon icon="mingcute:send-plane-line" width={15} />}
+                        onClick={() => setSendTarget({ ids: storeSend.map((r: any) => r.id), label: `${store.storeName} 발송 대기` })}
+                        sx={{ borderRadius: '10px', fontWeight: 800, bgcolor: SEND_INK, '&:hover': { bgcolor: '#92400E' } }}>
+                        {storeSend.length}건 한꺼번에 발송
+                      </Button>
                     )}
                   </Stack>
-                  <Typography variant="caption" display="block" color="text.secondary" mt={0.3}>
-                    {item.desc}
-                  </Typography>
+                </Stack>
+                {view !== 'ALL' && <Typography sx={{ fontSize: 13, color: TOSS.sub, mb: 1.25 }}>{stageOf(view)?.hint}</Typography>}
+                <Box sx={{ display: 'grid', gap: 1.25, gridTemplateColumns: 'repeat(auto-fill, minmax(176px, 1fr))' }}>
+                  {storeRows.map(tile)}
                 </Box>
-                {i < 2 && <Typography color="text.disabled" fontSize={20} sx={{ flexShrink: 0 }}>→</Typography>}
-              </Stack>
-            );
-          })}
-        </Stack>
-      </Paper>
-
-      {/* 탭 */}
-      <Paper sx={{ border: `1px solid ${theme.palette.divider}`, borderRadius: '10px', overflow: 'hidden' }}>
-        <Box sx={{ borderBottom: `1px solid ${theme.palette.divider}`, px: 2 }}>
-          <Tabs value={tab} onChange={(_, v) => setTab(v)}>
-            <Tab
-              label={
-                <Stack direction="row" gap={1} alignItems="center">
-                  진행 중 발주
-                  {activeRows.length > 0 && (
-                    <Chip label={activeRows.length} size="small" color="primary" sx={{ height: 18, fontSize: 10 }} />
-                  )}
-                </Stack>
-              }
-            />
-            <Tab
-              label={
-                <Stack direction="row" gap={1} alignItems="center">
-                  완료된 발주
-                  {doneRows.length > 0 && (
-                    <Chip label={doneRows.length} size="small" color="default" sx={{ height: 18, fontSize: 10 }} />
-                  )}
-                </Stack>
-              }
-            />
-          </Tabs>
-        </Box>
-
-        <Box sx={{ p: 2 }}>
-          {tab === 1 && doneRows.length > 0 && (
-            <Stack direction="row" justifyContent="flex-end" mb={1.5}>
-              <Button
-                size="small" variant="outlined" color="error"
-                startIcon={<IconifyIcon icon="mingcute:delete-2-line" />}
-                onClick={handleClearCompleted}
-              >
-                목록 초기화
-              </Button>
-            </Stack>
-          )}
-
-          <Box sx={{ height: 520 }}>
-            {loading ? (
-              <Stack alignItems="center" justifyContent="center" height="100%">
-                <CircularProgress />
-              </Stack>
-            ) : tab === 0 ? (
-              activeRows.length === 0 ? (
-                <Stack alignItems="center" justifyContent="center" height="100%" gap={1}>
-                  <IconifyIcon icon="mingcute:check-circle-fill" color={theme.palette.success.main} width={48} />
-                  <Typography color="text.secondary" fontWeight={600}>처리 대기 중인 발주가 없습니다.</Typography>
-                </Stack>
-              ) : (
-                <DataGrid
-                  rows={activeRows}
-                  columns={activeColumns}
-                  disableRowSelectionOnClick
-                  initialState={{
-                    pagination: { paginationModel: { pageSize: 10 } },
-                    sorting: { sortModel: [{ field: 'riskScore', sort: 'desc' }] },
-                  }}
-                  pageSizeOptions={[10, 20]}
-                  sx={{ border: 'none', '& .MuiDataGrid-cell': { alignItems: 'center' } }}
-                />
-              )
-            ) : (
-              doneRows.length === 0 ? (
-                <Stack alignItems="center" justifyContent="center" height="100%" gap={1}>
-                  <Typography color="text.secondary" fontWeight={600}>완료된 발주가 없습니다.</Typography>
-                </Stack>
-              ) : (
-                <DataGrid
-                  rows={doneRows}
-                  columns={doneColumns}
-                  disableRowSelectionOnClick
-                  initialState={{ pagination: { paginationModel: { pageSize: 10 } } }}
-                  pageSizeOptions={[10, 20]}
-                  sx={{ border: 'none' }}
-                />
-              )
+              </>
             )}
           </Box>
         </Box>
-      </Paper>
+      )}
 
-      <Dialog open={hqSendTarget !== null} onClose={() => setHqSendTarget(null)} maxWidth="xs" fullWidth>
-        <DialogTitle>발송 검수 완료</DialogTitle>
+      <Dialog open={sendTarget !== null} onClose={() => !sending && setSendTarget(null)} maxWidth="xs" fullWidth
+        PaperProps={{ sx: { borderRadius: '20px' } }}>
+        <DialogTitle sx={{ fontWeight: 800 }}>
+          {sendTarget && sendTarget.ids.length > 1 ? `${sendTarget.ids.length}건을 한꺼번에 발송할까요?` : '발송 처리할까요?'}
+        </DialogTitle>
         <DialogContent>
-          <Typography variant="body2" color="text.secondary" pt={1}>
-            발송 처리하면 배달기사 링크를 복사할 수 있습니다.
-          </Typography>
+          <Typography sx={{ fontSize: 14, fontWeight: 700, color: TOSS.text }}>{sendTarget?.label}</Typography>
+          <Typography variant="body2" color="text.secondary" mt={0.5}>발송 처리하면 발주마다 배달기사 링크를 복사할 수 있어요.</Typography>
         </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setHqSendTarget(null)}>취소</Button>
-          <Button variant="contained" color="success" onClick={handleHqSendConfirm}>
-            발송 검수완료
+        <DialogActions sx={{ px: 3, pb: 2.5 }}>
+          <Button onClick={() => setSendTarget(null)} disabled={sending} sx={{ borderRadius: '10px', color: TOSS.sub }}>취소</Button>
+          <Button variant="contained" disableElevation onClick={handleSendConfirm} disabled={sending}
+            startIcon={sending ? <CircularProgress size={15} color="inherit" /> : null}
+            sx={{ borderRadius: '10px', fontWeight: 800 }}>
+            {sending ? '발송 처리 중…' : sendTarget && sendTarget.ids.length > 1 ? `${sendTarget.ids.length}건 발송` : '발송 처리'}
           </Button>
         </DialogActions>
       </Dialog>

@@ -55,7 +55,6 @@ const HQ_MENU: MenuGroup[] = [
     items: [
       { title: '가맹점 네트워크', path: '/admin/stores', icon: 'mingcute:grid-fill' },
       { title: '발주 관리', path: '/admin/orders', icon: 'mingcute:refresh-2-line' },
-      { title: '환경 통계 분석', path: '/admin/stats', icon: 'mingcute:chart-bar-fill' },
     ],
   },
   {

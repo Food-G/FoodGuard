@@ -13,7 +13,6 @@ import Predictions from './pages/Predictions';
 import Orders from './pages/Orders';
 import StoreManagement from './pages/admin/StoreManagement';
 import MenuManagement from './pages/MenuManagement';
-import Stats from './pages/admin/Stats';
 import AdminOrders from './pages/admin/AdminOrders';
 import POS from './pages/POS';
 import Login from './pages/auth/Login';
@@ -151,11 +150,8 @@ function App() {
               </ProtectedRoute>
             } />
 
-            <Route path="/admin/stats" element={
-              <ProtectedRoute role="HQ_ADMIN">
-                <Stats />
-              </ProtectedRoute>
-            } />
+            {/* 환경 통계 분석 화면은 없앴다 (예전 주소는 가맹점 네트워크로) */}
+            <Route path="/admin/stats" element={<Navigate to="/admin/stores" replace />} />
 
             <Route path="/admin/orders" element={
               <ProtectedRoute role="HQ_ADMIN">
