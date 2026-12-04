@@ -1,6 +1,7 @@
 # FoodGuard 인계 문서 — 다른 PC·새 세션에서 이어서 하기
 
-> 작성 2026-10-28 · 갱신 2026-11-20 · 기준 브랜치 `jihwan` (`hyeon`·`dev` 와 같은 커밋, origin: `Food-G/FoodGuard`)
+> 작성 2026-10-28 · 갱신 2026-12-04 · 기준 브랜치 `dev` (배포 브랜치, `jhy` 와 같은 커밋 `221825b`, origin: `Food-G/FoodGuard`).
+> `jihwan`(dev 보다 72 앞·8 뒤)·`junho`(57 앞·118 뒤)는 따로 진행 중이다. 작업 현황 카드는 작업 보드(`CLAUDE.md` 의 "작업 보드")
 > Claude Code 는 이전 대화·세션 기록·로컬 메모리를 보지 못한다. 이어서 할 때 필요한 맥락은 이 문서,
 > `CLAUDE.md`(자동 로드), `ai-service/PROJECT_STATUS.md`(근거·수치 상세) 세 곳에 둔다.
 > 새 세션 시작 프롬프트 예: **"CLAUDE.md 와 docs/HANDOFF.md 를 읽고 남은 작업 1번부터 진행해줘"**
@@ -26,6 +27,21 @@
 
 ## 2. 남은 작업 (권장 순서)
 
+**2026-12-04 기준 우선순위** (아래 1~6번 P1 항목보다 먼저)
+
+1. **팀 결정 3가지** — 다음 jihwan → dev 병합을 막고 있다 (보드 u10·j6)
+   - 직원 테이블: dev 의 `EMPLOYEE`·`EMPLOYEE_SCHEDULE`·`ATTENDANCE`(hyeon) 와 junho 의 `STAFF`(`ai-service/migrations/009_staff.sql`) 중 하나
+   - AI 에이전트 센터·승인함: junho 의 에이전트 런타임(`fgagent`)·`/api/agent/*`·`007_agent.sql` 을 dev 에 들일지. 지금 dev 프론트에는 화면 파일만 있고 라우트·메뉴에서 뺐다
+   - 사진 컬럼: `INGREDIENT.image_url`(jihwan `ddc44b7`, jihwan 에서 `010_ingredient_image.sql`), `MENU.image_url`(junho 메뉴 사진. dev 백엔드에 없어 지금은 저장되지 않음)
+   - jihwan 의 마이그레이션: 001·003·004·007·008·009_staff·010_ingredient_image (공유 DB 적용 여부는 사람이 확인)
+2. **서버 디스크 늘리기**: EC2 루트 19GB 중 81% (여유 3.7GB). 세 이미지를 한 번에 빌드하면 공간이 모자라 실패한다 (11/27 실제로 실패). AWS 콘솔에서 볼륨을 30GB 로 늘린 뒤 서버에서 `growpart`·`resize2fs`
+3. **jihwan 최신 작업을 dev 로**: 식자재 관리 개편, 재고 현황 통합(식자재 사진), 매출·나눔 개편, 12/4 junho 병합(`2b3fee3`). jihwan 에는 `frontend/Dockerfile`·`nginx.conf` 가 없으니 합칠 때 dev 쪽을 유지한다
+4. **DB 변경 적용 → 배포**: 1번에서 정한 SQL 을 사람이 공유 TiDB 에 적용한 뒤 배포
+5. **시연 흐름 확인** (보드 t5): 발주 → 발송 → 기사 수령 → 점주 검수, POS 결제, 폐기·기부. `qa_smoke.py run`/`cleanup` 도 같이. 12/4 에는 보기만 확인함
+6. (작은 것) TiDB 유휴 연결 경고: 배포 백엔드 로그에 `Failed to validate connection` WARN 이 가끔 나온다 (자동 복구, ERROR 0). Hikari `max-lifetime` 을 TiDB 유휴 끊김보다 짧게 잡으면 줄어든다
+
+**이전 P1 항목**
+
 1. **P1-3 실제 확인**: 백엔드를 띄우면 `INGREDIENT`에 컬럼 3개가 추가된다(공유 DB라 팀에 알리고 실행). 식자재 관리 화면 수정 행에서 보관기한·입고·주기를 넣고 저장되는지, `GET /api/orders/recommend/{storeId}` 결과가 기간만큼 줄어드는지 확인한다. 테스트로 바꾼 값은 되돌린다
    - 같이 확인: 본사 통계 페이지(`/api/stats/hq`)와 대시보드 주간 매출이 뜨는지 (11절, 백엔드를 띄워야 확인 가능)
    - 같이 확인 (12절): 기부 등록 수량 제한·폐기 예측 반영, 프로필 이름·비밀번호 변경, 본사 "발주 관리" 메뉴, 점주 "가게 등록" 화면
@@ -50,6 +66,19 @@
 - 메뉴별 원가 critical fractile: 원가 데이터가 없어 지금 만들면 공통값 `COST_RATIO=0.4` 와 결과가 같음
 - LSTM·Prophet: 데이터 규모상 이득이 작다는 것이 M5·Montero-Manso & Hyndman 결론. 넣는다면 베이스라인으로만
 - 상권 데이터: 행정동·분기 단위라 일 단위 메뉴 예측 기여가 작음
+
+### junho 프론트 적용·배포 (2026-11-27 ~ 12-04)
+
+- **프론트 기준을 junho(공공 포털형, 에메랄드·네이비)로 바꿨다** (`84327bc`, `8d74bdb`, 보드 t7). junho `frontend/src` 를 가져오고 dev 백엔드와 다른 곳만 고쳤다
+  - 식자재는 매장별: 조회·등록에 `storeId`. 식자재 수정 때 화면에 없는 `category`·`shelfLifeDays`·`leadTimeDays`·`orderCycleDays` 를 기존 값으로 같이 보낸다 (빠지면 서버가 비운다)
+  - POS 결제는 dev 결제 API(`POST /api/pos/{storeId}/checkout`, 할인가 기록 + 레시피대로 재고 차감). junho 의 메뉴별 `/sales` 기록·결제 후 자동 발주(`/orders/reorder-after-sale`)는 쓰지 않음
+  - 폐기 기록 `/waste/{id}` → `/waste-records`, 레시피 오차% 입력 제거, 회원가입 유형 선택 제거 (백엔드가 점주만 받음)
+  - dev 화면은 유지: 예약, AI 운영 비서, 가게 정보, 매출 통계, 직원(EMPLOYEE)·출퇴근, 배송 QR(묶음·기사·점주 스캔), 메인·상단바·`services/api.ts`(401 → 로그인)
+  - 연결하지 않은 것 (dev 에 백엔드 없음): AI 에이전트 센터·승인함·에이전트 브리핑, junho 직원 화면(STAFF), 본사 알림, 메뉴 사진 저장
+  - 서비스 파일은 junho 함수 + dev 화면이 쓰는 함수를 합쳤다 (`agentService.ts` 에 junho 에이전트 API 도 남아 있음, 부르면 404)
+- **12/4 배포본 운영 확인** (보드 t5): 점주 화면 16개 API 실패 0, 본사 4개 확인. 본사 환경 통계가 junho 의 예시 데이터 화면이라 dev 실집계(`statsService.hq`) 화면으로 되돌리고, 발주 관리의 `/api/agent/proposals` 404 호출·AI 위험 점수 칸을 뺐다 (`221825b`)
+- **배포**: 서버는 `dev`. 바뀐 서비스만 `docker compose --env-file .env.prod build <서비스>` → `up -d --no-deps <서비스>` → `docker builder prune -f` (디스크 때문에 한 번에 다 빌드하지 않는다). 배포 직후 PWA 서비스워커가 예전 화면을 보여 줄 수 있다 → 새로고침 한두 번
+- **작업 보드 도구**: `/board-run` 스킬(`.claude/skills/board-run`), `agent/board_sync.py` 가 dev 에 들어감. 커밋 메시지 **첫 줄**에 `[카드번호]` 를 붙여야 동기화 때 카드에 붙는다
 
 ### dev 병합·의존성 보안 (2026-11-20 오후)
 
@@ -162,9 +191,11 @@
 
 백엔드 전체 `gradlew test` 는 `contextLoads` 가 실제 TiDB 에 접속하고 스키마를 바꿀 수 있으니 돌리지 않는다.
 
-## 6. 새 PC 설정 (Windows 기준, 이 PC: Python 3.11.0 · JDK 17.0.12 · Node 20)
+## 6. 새 PC 설정 (Windows 기준, Python 3.11 · JDK 17 · Node 20 이상)
 
-1. `git clone https://github.com/Food-G/FoodGuard.git` → `git checkout jihwan`
+Node 20 이 필요하다: `workbox-build` 7.4.1 이 Node 20 을 요구해 Node 18 에서는 `npm run build` 의 서비스워커 생성 단계만 실패한다 (타입 검사·앱 번들은 통과, CI·Docker 는 Node 20).
+
+1. `git clone https://github.com/Food-G/FoodGuard.git` → `git checkout dev` (또는 자기 작업 브랜치)
 2. 비밀값 파일 두 개는 git 에 없다. USB·비밀번호 관리자 등 안전한 경로로 옮기거나 새로 만든다 (메신저·채팅으로 보내지 않기). 형식은 각 `.env.example`
    - `backend/.env`: `DB_PASSWORD`, `JWT_SECRET`
    - `ai-service/.env`: `DB_URL`, `DB_SSL`, `KMA_API_KEY`
