@@ -31,6 +31,8 @@ fgagent/__pycache__/
 node_modules/
 .gradle/
 .claude/settings.local.json
+# 작업 보드 대화 기록 (agent/board_log.py, 로컬에만)
+.claude/board-log/
 
 # ── 로컬 환경변수 정리 파일 (비밀값 포함) ───────
 FoodGuard_env.txt

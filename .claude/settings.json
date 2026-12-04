@@ -1,4 +1,20 @@
 {
   "enabledPlugins": {
-    "serena@claude-plugins-official": true  }
+    "serena@claude-plugins-official": true  },
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          { "type": "command", "command": "python \"$CLAUDE_PROJECT_DIR/agent/board_log.py\" prompt", "timeout": 10 }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          { "type": "command", "command": "python \"$CLAUDE_PROJECT_DIR/agent/board_log.py\" stop", "timeout": 15 }
+        ]
+      }
+    ]
+  }
 }
