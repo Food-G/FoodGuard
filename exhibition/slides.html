@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>FoodGuard slides</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; }
+  body { font-family: 'Pretendard', 'Malgun Gothic', sans-serif; color: #191F28; word-break: keep-all; letter-spacing: -0.02em;
+    background: radial-gradient(1200px 700px at 85% 10%, #E3F5EE 0%, transparent 60%), radial-gradient(900px 600px at 5% 95%, #EEF1FB 0%, transparent 60%), #FAFBFC; }
+  .slide { display: none; position: absolute; inset: 0; padding: 110px 150px; }
+  .slide.on { display: block; }
+  .up { opacity: 0; transform: translateY(26px); animation: up .7s cubic-bezier(.2,.7,.2,1) forwards; }
+  @keyframes up { to { opacity: 1; transform: none; } }
+  .d1 { animation-delay: .15s } .d2 { animation-delay: .35s } .d3 { animation-delay: .55s } .d4 { animation-delay: .75s } .d5 { animation-delay: .95s } .d6 { animation-delay: 1.15s }
+  .eyebrow { font-size: 26px; font-weight: 800; color: #1D9E75; letter-spacing: 0.04em; }
+  h1 { font-size: 76px; font-weight: 900; line-height: 1.2; margin-top: 14px; }
+  h2 { font-size: 58px; font-weight: 900; line-height: 1.25; margin-top: 12px; }
+  .sub { font-size: 30px; color: #4E5968; margin-top: 18px; line-height: 1.5; }
+  .logo { display: inline-flex; align-items: center; gap: 22px; }
+  .logo .mark { width: 108px; height: 108px; border-radius: 30px; background: linear-gradient(135deg, #1D9E75, #2F7DD1); display: grid; place-items: center; box-shadow: 0 18px 40px rgba(29,158,117,.28); }
+  .logo .word { font-size: 92px; font-weight: 900; letter-spacing: -0.03em; }
+  .chip { display: inline-block; padding: 10px 22px; border-radius: 999px; background: #fff; border: 1px solid rgba(15,30,50,.1); font-size: 26px; font-weight: 700; color: #4E5968; }
+  .grid { display: grid; gap: 28px; margin-top: 60px; }
+  .card { background: #fff; border-radius: 28px; padding: 40px 38px; box-shadow: 0 1px 2px rgba(15,30,50,.05), 0 14px 36px rgba(15,30,50,.07); }
+  .card .ic { width: 76px; height: 76px; border-radius: 22px; display: grid; place-items: center; font-size: 40px; margin-bottom: 26px; }
+  .card h3 { font-size: 36px; font-weight: 900; }
+  .card p { font-size: 26px; color: #4E5968; margin-top: 12px; line-height: 1.5; }
+  .flow { display: flex; align-items: stretch; gap: 18px; margin-top: 64px; }
+  .flow .step { flex: 1; background: #fff; border-radius: 26px; padding: 34px 28px; box-shadow: 0 14px 36px rgba(15,30,50,.07); }
+  .flow .num { font-size: 22px; font-weight: 900; color: #1D9E75; }
+  .flow h3 { font-size: 34px; font-weight: 900; margin-top: 8px; }
+  .flow p { font-size: 23px; color: #4E5968; margin-top: 10px; line-height: 1.45; }
+  .arrow { align-self: center; font-size: 40px; color: #B0B8C1; }
+  .roles { display: flex; gap: 18px; margin-top: 34px; }
+  .role { flex: 1; display: flex; align-items: center; gap: 18px; padding: 24px 28px; border-radius: 22px; background: rgba(255,255,255,.7); border: 1px solid rgba(15,30,50,.08); font-size: 26px; font-weight: 800; }
+  .role span { font-weight: 500; color: #4E5968; font-size: 23px; }
+  .bars { margin-top: 56px; display: grid; gap: 26px; width: 1080px; }
+  .bar { display: grid; grid-template-columns: 300px 1fr 120px; align-items: center; gap: 24px; font-size: 30px; font-weight: 800; }
+  .bar .track { height: 54px; border-radius: 14px; background: rgba(15,30,50,.06); overflow: hidden; }
+  .bar .fill { height: 100%; border-radius: 14px; background: #C9D1DA; width: 0; animation: grow 1.2s cubic-bezier(.2,.7,.2,1) forwards; }
+  .bar.best .fill { background: linear-gradient(90deg, #1D9E75, #3BC08F); }
+  .bar.best { color: #1D9E75; }
+  @keyframes grow { to { width: var(--w); } }
+  .note { font-size: 22px; color: #8B95A1; margin-top: 30px; }
+  .side { position: absolute; right: 150px; top: 330px; width: 480px; display: grid; gap: 24px; }
+  .kpi { background: #fff; border-radius: 26px; padding: 34px 36px; box-shadow: 0 14px 36px rgba(15,30,50,.07); }
+  .kpi .v { font-size: 66px; font-weight: 900; color: #1D9E75; }
+  .kpi .l { font-size: 25px; color: #4E5968; margin-top: 4px; font-weight: 700; }
+  .arch { display: grid; grid-template-columns: repeat(4, 1fr); gap: 22px; margin-top: 64px; }
+  .box { background: #fff; border-radius: 26px; padding: 34px 30px; box-shadow: 0 14px 36px rgba(15,30,50,.07); border-top: 6px solid var(--c); }
+  .box .t { font-size: 22px; font-weight: 800; color: var(--c); }
+  .box h3 { font-size: 36px; font-weight: 900; margin-top: 8px; }
+  .box ul { list-style: none; margin-top: 18px; display: grid; gap: 10px; }
+  .box li { font-size: 24px; color: #4E5968; }
+  .deploy { margin-top: 30px; padding: 26px 34px; border-radius: 22px; background: #191F28; color: #fff; font-size: 27px; font-weight: 700; display: flex; gap: 40px; }
+  .deploy b { color: #6EE7B7; }
+  .team { margin-top: 70px; display: flex; gap: 16px; flex-wrap: wrap; }
+  .center { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; height: 100%; padding: 0; }
+</style>
+</head>
+<body>
+
+<section class="slide" id="title">
+  <div class="center">
+    <div class="logo up d1">
+      <div class="mark"><svg width="58" height="58" viewBox="0 0 24 24" fill="#fff"><path d="M20 3c-8 0-14 4.5-14 11.5 0 1.6.4 3 1 4.2L4.3 21.4l1.3 1.3 2.6-2.6c1.3.8 2.8 1.2 4.3 1.2C18.5 21.3 21 14 20 3zm-7.6 15.6c-1 0-2-.2-2.9-.6l6-6-1.3-1.3-6 6c-.4-.8-.6-1.8-.6-2.8 0-5.2 4.4-8.8 10.6-9.3.3 8.1-1.8 14-5.8 14z"/></svg></div>
+      <div class="word">FoodGuard</div>
+    </div>
+    <h2 class="up d2" style="margin-top:40px">AI로 식자재 낭비를 줄이는 외식 매장 관리 서비스</h2>
+    <div class="team up d4" style="justify-content:center">
+      <span class="chip">2026 창신대학교 캡스톤디자인</span>
+    </div>
+  </div>
+</section>
+
+<section class="slide" id="problem">
+  <div class="eyebrow up d1">PROBLEM</div>
+  <h2 class="up d2">감으로 하는 발주가 낭비를 만듭니다</h2>
+  <div class="grid" style="grid-template-columns: repeat(3, 1fr)">
+    <div class="card up d3"><div class="ic" style="background:#FFF1E6">🧾</div><h3>경험에 의존한 발주</h3><p>내일 얼마나 팔릴지 모른 채<br>지난주 기억으로 주문해요.</p></div>
+    <div class="card up d4"><div class="ic" style="background:#FDECEE">🗑️</div><h3>많이 시키면 폐기, 적게 시키면 품절</h3><p>유통기한이 지나 버리거나<br>재료가 떨어져 손님을 놓쳐요.</p></div>
+    <div class="card up d5"><div class="ic" style="background:#EAF6F1">🚚</div><h3>보이지 않는 가맹점 현황</h3><p>본사는 어느 매장 발주가<br>어디까지 왔는지 알기 어려워요.</p></div>
+  </div>
+</section>
+
+<section class="slide" id="solution">
+  <div class="eyebrow up d1">SOLUTION</div>
+  <h2 class="up d2">예측부터 나눔까지, 한 흐름으로</h2>
+  <div class="flow">
+    <div class="step up d3"><div class="num">01</div><h3>수요 예측</h3><p>판매 이력·날씨·휴무·특이사항으로 메뉴별 7일 판매량</p></div>
+    <div class="arrow up d3">›</div>
+    <div class="step up d4"><div class="num">02</div><h3>발주 추천</h3><p>레시피로 식자재 사용량을 계산해 필요한 만큼만</p></div>
+    <div class="arrow up d4">›</div>
+    <div class="step up d5"><div class="num">03</div><h3>입고·재고</h3><p>5단계 배송 추적과 입고 묶음별 유통기한</p></div>
+    <div class="arrow up d5">›</div>
+    <div class="step up d6"><div class="num">04</div><h3>폐기 예측·기부</h3><p>남을 식자재를 미리 알리고 할인·기부로 소진</p></div>
+  </div>
+  <div class="roles up d6">
+    <div class="role">👩‍🍳 점주 <span>예측·발주·재고·판매</span></div>
+    <div class="role">🏢 본사 <span>지역별 가맹점·승인·배송</span></div>
+    <div class="role">🛵 배달기사 <span>링크 하나로 수령 확인</span></div>
+  </div>
+</section>
+
+<section class="slide" id="results">
+  <div class="eyebrow up d1">RESULTS</div>
+  <h2 class="up d2">예측 오차 비교 (wMAPE, 낮을수록 좋음)</h2>
+  <div class="bars">
+    <div class="bar best up d3"><div>FoodGuard<br><span style="font-size:22px;font-weight:700">글로벌 XGBoost</span></div><div class="track"><div class="fill" style="--w:73%"></div></div><div>9.2%</div></div>
+    <div class="bar up d4"><div>Prophet</div><div class="track"><div class="fill" style="--w:77%"></div></div><div>9.7%</div></div>
+    <div class="bar up d4"><div>요일 평균(4주)</div><div class="track"><div class="fill" style="--w:79%"></div></div><div>9.9%</div></div>
+    <div class="bar up d5"><div>LSTM</div><div class="track"><div class="fill" style="--w:100%"></div></div><div>12.6%</div></div>
+  </div>
+  <div class="note up d6">시범(합성) 판매 데이터 1,765 평가일 · 과거 시점을 옮겨 가며 7일 앞을 예측하는 rolling-origin 백테스트</div>
+  <div class="side">
+    <div class="kpi up d5"><div class="v">230 / 230</div><div class="l">전 기능 자동 점검 통과</div></div>
+    <div class="kpi up d6"><div class="v">3 역할</div><div class="l">점주 · 본사 · 배달기사</div></div>
+  </div>
+</section>
+
+<section class="slide" id="arch">
+  <div class="eyebrow up d1">ARCHITECTURE</div>
+  <h2 class="up d2">시스템 구성</h2>
+  <div class="arch">
+    <div class="box up d3" style="--c:#2F7DD1"><div class="t">Frontend</div><h3>React</h3><ul><li>TypeScript · Vite</li><li>MUI · ECharts</li><li>점주·본사·기사 화면</li></ul></div>
+    <div class="box up d4" style="--c:#1D9E75"><div class="t">Backend</div><h3>Spring Boot</h3><ul><li>Java 17 · JPA</li><li>JWT · 매장별 권한</li><li>발주·재고·배송 API</li></ul></div>
+    <div class="box up d5" style="--c:#7A4FD6"><div class="t">AI Service</div><h3>FastAPI</h3><ul><li>글로벌 XGBoost 예측</li><li>기상청 예보 연동</li><li>Claude 설명·에이전트</li></ul></div>
+    <div class="box up d6" style="--c:#E0533D"><div class="t">Database</div><h3>TiDB Cloud</h3><ul><li>MySQL 호환</li><li>판매·발주·재고 이력</li><li>예측 결과 저장</li></ul></div>
+  </div>
+  <div class="deploy up d6"><span><b>배포</b> AWS EC2 · Docker Compose · Caddy(HTTPS)</span><span><b>CI</b> GitHub Actions</span></div>
+</section>
+
+<section class="slide" id="ending">
+  <div class="center">
+    <div class="logo up d1"><div class="word" style="font-size:80px">FoodGuard</div></div>
+    <h2 class="up d2" style="margin-top:26px">감에서 데이터로, 버려지는 음식은 줄이고</h2>
+    <h1 class="up d3" style="margin-top:56px;color:#1D9E75">감사합니다</h1>
+    <div class="team up d4" style="justify-content:center">
+      <span class="chip">창신대학교 캡스톤디자인</span>
+    </div>
+  </div>
+</section>
+
+<script>
+  const q = new URLSearchParams(location.search);
+  document.getElementById(q.get('s') || 'title').classList.add('on');
+</script>
+</body>
+</html>
