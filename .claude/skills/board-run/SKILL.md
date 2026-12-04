@@ -26,6 +26,8 @@ description: FoodGuard 작업 보드와 Claude Code 를 잇는다. (1) 내 레�
    거절하면 `run.state = "cancelled"`, 로그 "담당자가 거절".
 3. 시작: `run.state = "running"`, `run.startedAt`, `status = "doing"`, history `{action:"실행 시작"}`.
 4. 큰 단계마다 `run.log` 에 짧은 한 줄 (코드 파악 → 수정 → 빌드·테스트 → 화면 확인).
+   작업 중 담당자에게 물어봐야 하면 `run.state = "needs_input"` + 로그에 질문 한 줄 (보드에 "❓ 입력 필요"로 보인다), 답을 받으면 다시 `running`.
+   카드의 담당은 사람(레인)으로 두고, Claude 는 위임받은 쪽으로만 기록한다 (`run.agent`).
    로그: `{ "at", "text", "agent": <내 레인> }`, history: `{ "at", "by": null, "agent": <내 레인>, "action", "text" }`.
 5. 끝: 확인 기준대로 검증 (못 한 것은 못 했다고). 커밋할 게 있으면 `run.state = "review"` → 변경 요약을 보여 주고 커밋할지 묻는다 → 커밋 메시지 끝에 `[카드번호]`, `run.state = "done"`, 로그에 커밋 해시.
    커밋할 게 없으면 바로 `done`. 카드 `note` 에 검증 결과 요약. push 는 사용자가 원할 때만. 실패하면 `run.state = "failed"` + 이유, 카드 `status` 는 그대로.
