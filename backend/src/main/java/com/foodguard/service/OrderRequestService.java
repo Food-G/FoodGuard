@@ -42,6 +42,7 @@ public class OrderRequestService {
     private final OrderRequestRepository orderRequestRepository;
     private final StoreRepository storeRepository;
     private final IngredientRepository ingredientRepository;
+    private final IngredientService ingredientService;
     private final PredictionResultRepository predictionResultRepository;
     private final MenuIngredientRepository menuIngredientRepository;
     private final InventoryRepository inventoryRepository;
@@ -56,8 +57,15 @@ public class OrderRequestService {
     // 발주 요청 생성 (점주 직접 입력) — 그 시점의 AI 추천량을 함께 남긴다
     @Transactional
     public OrderRequest create(Long storeId, Long ingredientId, Double quantity) {
-        if (quantity == null || quantity <= 0) throw new RuntimeException("발주 수량은 0보다 커야 합니다.");
+        if (quantity == null || !(quantity > 0)) throw new IllegalStateException("발주 수량은 0보다 커야 합니다.");
         return create(storeId, ingredientId, quantity, null, "MANUAL");
+    }
+
+    /** 이름·단위로 발주: 식자재 목록에 없으면 이 매장 식자재로 자동 등록한 뒤 발주한다. */
+    @Transactional
+    public OrderRequest createByName(Long storeId, String ingredientName, String unit, Double quantity) {
+        if (quantity == null || !(quantity > 0)) throw new IllegalStateException("발주 수량은 0보다 커야 합니다.");
+        return create(storeId, ingredientService.findOrCreate(storeId, ingredientName, unit).getId(), quantity, null, "MANUAL");
     }
 
     // recommendedQty 가 null 이면 현재 추천 목록에서 찾는다 (추천에 없던 식자재는 0)

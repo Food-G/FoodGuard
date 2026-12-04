@@ -34,7 +34,7 @@ class OrderRequestServiceRecommendTest {
 
     private final OrderRequestService service = new OrderRequestService(
             orderRequestRepository, mock(StoreRepository.class), mock(IngredientRepository.class),
-            predictionResultRepository, menuIngredientRepository, inventoryRepository,
+            mock(IngredientService.class), predictionResultRepository, menuIngredientRepository, inventoryRepository,
             new ObjectMapper(), mock(NotificationService.class), mock(PredictionService.class), mock(InventoryLedger.class));
 
     @Test

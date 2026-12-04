@@ -11,6 +11,7 @@ import com.foodguard.repository.OrderRequestRepository;
 import com.foodguard.repository.StoreRepository;
 import com.foodguard.util.UnitConverter;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -57,6 +58,17 @@ public class IngredientService {
         return ingredientRepository.save(ingredient);
     }
 
+    /** 발주에서 이름·단위로 식자재를 지정할 때: 이 매장 것 → 매장 없는 공용 것 순으로 재사용, 없으면 이 매장 식자재로 자동 등록. */
+    @Transactional
+    public Ingredient findOrCreate(Long storeId, String name, String unit) {
+        String n = name == null ? "" : name.trim().replaceAll("\s+", " ");
+        if (n.isEmpty() || n.length() > 100) throw new IllegalStateException("식자재 이름은 1~100자로 입력해 주세요.");
+        String u = UnitConverter.validateBaseUnit(unit);
+        return ingredientRepository.findFirstByStoreIdAndNameAndUnitOrderByIdAsc(storeId, n, u)
+                .or(() -> ingredientRepository.findFirstByStoreIsNullAndNameAndUnitOrderByIdAsc(n, u))
+                .orElseGet(() -> create(storeId, n, "", u));
+    }
+
     // storeId 없이 부르는 화면용: 점주는 자기 매장들이 쓰는 식자재만, 본사는 전체
     @Transactional(readOnly = true)
     public List<Ingredient> getVisible() {
@@ -75,6 +87,7 @@ public class IngredientService {
     @Transactional
     public Ingredient updateImage(Long id, String imageUrl) {
         Ingredient ingredient = getById(id);
+        assertCanEdit(ingredient);
         String v = imageUrl == null || imageUrl.isBlank() ? null : imageUrl;
         if (v != null && !(v.startsWith("icon:") || v.startsWith("data:image/"))) {
             throw new RuntimeException("사진 형식이 올바르지 않습니다.");
@@ -82,6 +95,14 @@ public class IngredientService {
         if (v != null && v.length() > MAX_IMAGE_LENGTH) throw new RuntimeException("사진이 너무 큽니다. 더 작은 사진을 골라 주세요.");
         ingredient.setImageUrl(v);
         return ingredientRepository.save(ingredient);
+    }
+
+    // 매장 없는 공용 식자재는 여러 매장이 같이 쓰므로 본사만 고치고 지운다 (매장 식자재는 StoreAccessInterceptor 가 소유를 검사)
+    private void assertCanEdit(Ingredient ingredient) {
+        AuthUser user = storeAccess.currentUser();
+        if (ingredient.getStore() == null && user != null && !user.isHqAdmin()) {
+            throw new AccessDeniedException("공용 식자재는 본사만 수정·삭제할 수 있습니다.");
+        }
     }
 
     public Ingredient getById(Long id) {
@@ -99,6 +120,7 @@ public class IngredientService {
                              Integer shelfLifeDays, Integer leadTimeDays, Integer orderCycleDays) {
         Ingredient ingredient = ingredientRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("식자재를 찾을 수 없습니다."));
+        assertCanEdit(ingredient);
         String newUnit = UnitConverter.validateBaseUnit(unit);
         // kg/L/개 사이 변경은 차원이 바뀌는 것이라, 이미 쌓인 재고 수량과 레시피 사용량이 전부 틀어진다
         if (!newUnit.equals(ingredient.getUnit())
@@ -121,10 +143,7 @@ public class IngredientService {
     public String delete(Long id) {
         // 공용 식자재를 지우면 다른 매장의 레시피·재고·발주 기록까지 사라진다
         Ingredient target = ingredientRepository.findById(id).orElseThrow(() -> new RuntimeException("식자재를 찾을 수 없습니다."));
-        AuthUser user = storeAccess.currentUser();
-        if (target.getStore() == null && (user == null || !user.isHqAdmin())) {
-            throw new RuntimeException("공용 식자재는 본사만 삭제할 수 있습니다.");
-        }
+        assertCanEdit(target);
         orderRequestRepository.deleteByIngredientId(id);
         menuIngredientRepository.deleteByIngredientId(id);
         ledger.recordRemoval(inventoryRepository.findByIngredientId(id), "INGREDIENT", id);
